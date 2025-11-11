@@ -1,0 +1,1 @@
+package com.example.bookshop.repository; import com.example.bookshop.entity.Book; import org.springframework.data.domain.*; import org.springframework.data.jpa.repository.JpaRepository; public interface BookRepository extends JpaRepository<Book, Long> { Page<Book> findByTitleContainingIgnoreCaseAndAuthorContainingIgnoreCase(String title, String author, Pageable pageable); }

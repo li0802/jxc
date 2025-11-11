@@ -1,0 +1,9 @@
+{
+  "name": "web-root",
+  "private": true,
+  "scripts": {
+    "dev": "cd bookshop-admin && npm run dev",
+    "build": "cd bookshop-admin && npm run build",
+    "preview": "cd bookshop-admin && npm run preview"
+  }
+}

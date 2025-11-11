@@ -1,0 +1,1996 @@
+太棒了！我们就按“先一部分一部分做”的节奏来，把你要的 CloudFinance 风格后台一步步落地到 **Vue 3 + Pinia + Vue Router + Axios + Element Plus**。第一期目标：**完成登录鉴权 + 基础布局框架 + 仪表盘占位**（后续再把图表和业务模块填满）。
+
+> 需求要点：登录获取 JWT、角色与权限（管理员/店长/员工等）、先做仪表盘与采购/销售/库存入口，注册由管理员开通等。 
+> 对接后端登录接口：`POST /api/auth/login`，成功返回 `data.token`，其余接口需 `Authorization: Bearer <JWT>`。
+
+---
+
+# 第 1 步｜项目脚手架与依赖
+
+```bash
+# Vite + Vue3 + TS
+npm create vite@latest bookshop-admin -- --template vue-ts
+cd bookshop-admin
+
+# 核心依赖
+npm i pinia vue-router axios element-plus @element-plus/icons-vue
+# 可选：图表以后加（ECharts）
+# npm i echarts
+```
+
+目录建议：
+
+```
+src/
+  api/http.ts
+  stores/user.ts
+  router/index.ts
+  layouts/AdminLayout.vue
+  views/Login.vue
+  views/Dashboard.vue
+  components/Sidebar.vue
+  components/Topbar.vue
+  main.ts
+  App.vue
+  styles/index.css
+```
+
+---
+
+# 第 2 步｜Axios 封装（携带 JWT、统一错误处理）
+
+`src/api/http.ts`
+
+```ts
+import axios from "axios";
+import { useUserStore } from "@/stores/user";
+
+const http = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE || "/api",
+  timeout: 15000,
+});
+
+http.interceptors.request.use((config) => {
+  const user = useUserStore();
+  if (user.token) config.headers.Authorization = `Bearer ${user.token}`;
+  return config;
+});
+
+http.interceptors.response.use(
+  (res) => {
+    // 后端统一返回 { code, message, data }
+    if (res.data?.code && res.data.code !== "OK") {
+      return Promise.reject(new Error(res.data.message || "Request Error"));
+    }
+    return res.data?.data ?? res.data;
+  },
+  (err) => Promise.reject(err)
+);
+
+export default http;
+```
+
+---
+
+# 第 3 步｜Pinia 用户仓库（存 token、用户名、角色）
+
+`src/stores/user.ts`
+
+```ts
+import { defineStore } from "pinia";
+import http from "@/api/http";
+
+type Role = "ROLE_ADMIN" | "ROLE_USER" | string;
+
+export const useUserStore = defineStore("user", {
+  state: () => ({
+    token: "" as string,
+    username: "" as string,
+    userId: "" as string,
+    roles: [] as Role[],
+  }),
+  getters: {
+    isLoggedIn: (s) => !!s.token,
+    isAdmin: (s) => s.roles.includes("ROLE_ADMIN"),
+  },
+  actions: {
+    async login(username: string, password: string) {
+      // 对接 /api/auth/login（返回 data.token）
+      const data = await http.post("/auth/login", { username, password });
+      this.token = data.token;
+      this.username = username;
+      // 角色：后端 JWT 里有（可按需解码），先简单占位：
+      this.roles = ["ROLE_USER"]; // TODO: 从 JWT 解析或新接口获取
+    },
+    logout() {
+      this.$reset();
+    },
+  },
+  persist: true as any, // 如需持久化可接入 pinia-plugin-persistedstate
+});
+```
+
+---
+
+# 第 4 步｜路由与导航守卫（登录保护 & 角色限制）
+
+`src/router/index.ts`
+
+```ts
+import { createRouter, createWebHistory, RouteRecordRaw } from "vue-router";
+import { useUserStore } from "@/stores/user";
+
+const routes: RouteRecordRaw[] = [
+  { path: "/login", name: "login", component: () => import("@/views/Login.vue"), meta: { public: true } },
+  {
+    path: "/",
+    component: () => import("@/layouts/AdminLayout.vue"),
+    children: [
+      { path: "", name: "dashboard", component: () => import("@/views/Dashboard.vue"), meta: { title: "Dashboard" } },
+      // 后续模块...
+      // { path: "purchase", component: () => import("@/views/purchase/List.vue"), meta: { roles: ["ROLE_ADMIN","ROLE_PURCHASER"] } }
+    ],
+  },
+  { path: "/:pathMatch(.*)*", redirect: "/" },
+];
+
+const router = createRouter({ history: createWebHistory(), routes });
+
+router.beforeEach((to) => {
+  const user = useUserStore();
+  if (to.meta.public) return true;
+  if (!user.isLoggedIn) return { name: "login", query: { redirect: to.fullPath } };
+  if (to.meta?.roles && Array.isArray(to.meta.roles)) {
+    const allowed = (to.meta.roles as string[]).some((r) => user.roles.includes(r));
+    if (!allowed) return { name: "dashboard" };
+  }
+  return true;
+});
+
+export default router;
+```
+
+---
+
+# 第 5 步｜入口与基础布局（Element Plus 容器 + 侧边栏）
+
+`src/main.ts`
+
+```ts
+import { createApp } from "vue";
+import App from "./App.vue";
+import { createPinia } from "pinia";
+import router from "./router";
+import ElementPlus from "element-plus";
+import "element-plus/dist/index.css";
+import "./styles/index.css";
+
+createApp(App).use(createPinia()).use(router).use(ElementPlus).mount("#app");
+```
+
+`src/App.vue`
+
+```vue
+<template>
+  <RouterView />
+</template>
+```
+
+`src/layouts/AdminLayout.vue`
+
+```vue
+<template>
+  <el-container class="h-screen">
+    <el-aside width="240px" class="border-r">
+      <Sidebar />
+    </el-aside>
+    <el-container>
+      <el-header class="border-b"><Topbar /></el-header>
+      <el-main class="bg-[#f7f8fa]">
+        <RouterView />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+<script setup lang="ts">
+import Sidebar from "@/components/Sidebar.vue";
+import Topbar from "@/components/Topbar.vue";
+</script>
+<style scoped>
+.border-r{border-right:1px solid #e5e7eb}
+.border-b{border-bottom:1px solid #e5e7eb}
+</style>
+```
+
+`src/components/Sidebar.vue`
+
+```vue
+<template>
+  <div class="p-4">
+    <div class="font-bold text-lg mb-6">CloudBook Admin</div>
+    <el-menu :default-active="$route.name as string" router>
+      <el-menu-item index="dashboard">
+        <el-icon><i class="el-icon-odometer"/></el-icon>
+        <span>Overview</span>
+      </el-menu-item>
+      <el-menu-item index="purchase">
+        <el-icon><i class="el-icon-shopping-cart-full"/></el-icon>
+        <span>采购</span>
+      </el-menu-item>
+      <el-menu-item index="sales">
+        <el-icon><i class="el-icon-sell"/></el-icon>
+        <span>销售</span>
+      </el-menu-item>
+      <el-menu-item index="inventory">
+        <el-icon><i class="el-icon-box"/></el-icon>
+        <span>库存</span>
+      </el-menu-item>
+      <el-sub-menu index="settings">
+        <template #title>系统</template>
+        <el-menu-item index="users">用户与角色</el-menu-item>
+      </el-sub-menu>
+    </el-menu>
+  </div>
+</template>
+```
+
+`src/components/Topbar.vue`
+
+```vue
+<template>
+  <div class="flex items-center justify-between h-full">
+    <el-input v-model="q" placeholder="Search here" class="w-96" clearable />
+    <div class="flex items-center gap-3">
+      <el-badge :value="13"><el-button text>消息</el-button></el-badge>
+      <el-dropdown>
+        <span class="el-dropdown-link">{{ username }}</span>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, computed } from "vue";
+import { useUserStore } from "@/stores/user";
+const q = ref("");
+const user = useUserStore();
+const username = computed(() => user.username || "未登录");
+const logout = () => user.logout();
+</script>
+```
+
+---
+
+# 第 6 步｜登录页（对接后端接口）
+
+`src/views/Login.vue`
+
+```vue
+<template>
+  <div class="min-h-screen grid place-items-center bg-[#f5f7fb]">
+    <el-card class="w-[420px]">
+      <h2 class="text-2xl font-bold mb-4">登录</h2>
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="80px">
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="form.username" />
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input v-model="form.password" type="password" show-password />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="loading" @click="onSubmit">登录</el-button>
+        </el-form-item>
+      </el-form>
+      <p class="text-xs text-gray-500 mt-2">没有注册？由管理员开通账号。</p>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useUserStore } from "@/stores/user";
+
+const user = useUserStore();
+const router = useRouter();
+const route = useRoute();
+
+const formRef = ref();
+const loading = ref(false);
+const form = reactive({ username: "", password: "" });
+
+const rules = {
+  username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
+  password: [{ required: true, message: "请输入密码", trigger: "blur" }],
+};
+
+const onSubmit = async () => {
+  await formRef.value.validate();
+  loading.value = true;
+  try {
+    await user.login(form.username, form.password);
+    const redirect = (route.query.redirect as string) || "/";
+    router.replace(redirect);
+  } finally {
+    loading.value = false;
+  }
+};
+</script>
+```
+
+---
+
+# 第 7 步｜仪表盘占位（卡片 + 后续图表位）
+
+`src/views/Dashboard.vue`
+
+```vue
+<template>
+  <div class="space-y-6">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <el-card><div>📈 Earnings<br/><b>￥0.00</b></div></el-card>
+      <el-card><div>💳 Spendings<br/><b>￥0.00</b></div></el-card>
+      <el-card><div>💰 Savings<br/><b>￥0.00</b></div></el-card>
+      <el-card><div>📦 Inventory Value<br/><b>￥0.00</b></div></el-card>
+    </div>
+
+    <el-card>
+      <template #header>Statistics</template>
+      <div class="h-72 grid place-items-center text-gray-500">
+        （这里放柱状图/折线图，下一步用 ECharts 接后端数据）
+      </div>
+    </el-card>
+
+    <el-card>
+      <template #header>Latest Transactions</template>
+      <el-empty description="等我们接上 AR/AP/Sales 数据后展示" />
+    </el-card>
+  </div>
+</template>
+```
+
+---
+
+# 第 8 步｜运行
+
+```bash
+npm run dev
+# .env.development (可选)
+# VITE_API_BASE=/api
+```
+
+---
+
+## 下一步计划（建议顺序）
+
+1. **ECharts 图表**接入，填充仪表盘数据（销售额、进货额、库存价值等）。
+2. **采购模块**：PO 列表/详情、创建/审核、GRN 收货、采购退货、供应商管理，并与库存/AP 打通。这些流程你在“设计思路”里已经详细列出，我们将按“创建 PO→收货 GRN→生成 AP→退货抵减”的路径实现页面与接口联动。
+3. **销售模块**：销售开单/POS、库存扣减、发票/收款、销售退货与按订单追踪。
+4. **库存模块**：多仓查询、台账、盘点/调整、调拨；对接后端报表导出接口。
+5. **用户与权限**：管理员开通用户、角色分配（店长/采购/库管/收银/财务等），前端基于 `meta.roles` 控制路由与按钮。
+
+> 备注：后端所有受保护接口都需要附带 `Authorization: Bearer <JWT>`；登录接口为 `/api/auth/login`，其余模块如书籍、销售、GRN、AR/AP、报表等的路径规范同文档。
+
+---
+
+如果你同意，我们下一步就把 **仪表盘图表（ECharts）** 接上：我会给出统计接口对接示例与图表组件，继续沿着你给的 CloudFinance 视觉去打磨样式。
+
+
+
+好嘞，继续第二阶段：**接入 ECharts 图表（可先用假数据跑通），再留好与后端报表/业务接口的对接位**。后端目前已提供台账与销售/采购核心接口，我们会先把前端图表组件搭起来，数据函数与接口路径预留好（稍后把真实汇总接口补上或用台账聚合）。 
+
+---
+
+# 1) 安装 ECharts
+
+```bash
+npm i echarts
+```
+
+# 2) 图表工具（一次封装，处处复用）
+
+`src/components/ChartCard.vue`
+
+```vue
+<template>
+  <el-card shadow="never" class="h-full">
+    <template #header>
+      <div class="flex items-center justify-between">
+        <div class="font-medium">{{ title }}</div>
+        <slot name="extra" />
+      </div>
+    </template>
+    <div ref="el" class="w-full" :style="{height}"></div>
+  </el-card>
+</template>
+
+<script setup lang="ts">
+import * as echarts from 'echarts';
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
+
+const props = defineProps<{
+  title: string
+  height?: string
+  option: echarts.EChartsOption
+}>();
+const el = ref<HTMLDivElement>();
+let chart: echarts.ECharts | null = null;
+
+const render = () => {
+  if (!el.value) return;
+  chart ??= echarts.init(el.value);
+  chart.setOption(props.option,true);
+};
+onMounted(() => {
+  render();
+  const onResize = () => chart?.resize();
+  window.addEventListener('resize', onResize);
+  onBeforeUnmount(() => window.removeEventListener('resize', onResize));
+});
+watch(() => props.option, render, { deep: true });
+</script>
+```
+
+# 3) Dashboard 接入（先用假数据，结构与 UI 对齐）
+
+`src/views/Dashboard.vue`
+
+```vue
+<script setup lang="ts">
+import { reactive, onMounted } from 'vue';
+import ChartCard from '@/components/ChartCard.vue';
+import { getDashboardSummary, getMonthlySeries } from '@/services/dashboard';
+
+const summary = reactive({
+  earnings: 0, spendings: 0, savings: 0, inventoryValue: 0
+});
+const barOption = reactive({} as any);
+const pieOption = reactive({} as any);
+
+onMounted(async () => {
+  // 1) 概览卡片
+  const s = await getDashboardSummary(); // TODO: 接后端
+  Object.assign(summary, s);
+
+  // 2) 月度收入/支出柱状图
+  const { months, earnings, spendings } = await getMonthlySeries();
+  Object.assign(barOption, {
+    tooltip: { trigger:'axis' },
+    legend: { data:['Earnings','Spendings'] },
+    xAxis: { type:'category', data: months },
+    yAxis: { type:'value' },
+    series: [
+      { name:'Earnings', type:'bar', data: earnings, barMaxWidth: 28 },
+      { name:'Spendings', type:'bar', data: spendings, barMaxWidth: 28 }
+    ]
+  });
+
+  // 3) 储蓄占比（教育/梦想/医疗等）
+  Object.assign(pieOption, {
+    tooltip: { trigger:'item' },
+    legend: { top: 0 },
+    series: [{
+      type: 'pie', radius: ['40%','70%'],
+      data: [
+        { name:'Dream Studio', value: s.savingsBreakdown?.dream ?? 0 },
+        { name:'Education', value: s.savingsBreakdown?.edu ?? 0 },
+        { name:'Health Care', value: s.savingsBreakdown?.health ?? 0 },
+      ]
+    }]
+  });
+});
+</script>
+
+<template>
+  <div class="space-y-6">
+    <!-- 顶部概览卡 -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <el-card><div>📈 Earnings<br/><b>￥{{ summary.earnings.toFixed(2) }}</b></div></el-card>
+      <el-card><div>💳 Spendings<br/><b>￥{{ summary.spendings.toFixed(2) }}</b></div></el-card>
+      <el-card><div>💰 Savings<br/><b>￥{{ summary.savings.toFixed(2) }}</b></div></el-card>
+      <el-card><div>📦 Inventory Value<br/><b>￥{{ summary.inventoryValue.toFixed(2) }}</b></div></el-card>
+    </div>
+
+    <!-- 柱状图 -->
+    <ChartCard title="Statistics" :option="barOption" height="320px" />
+
+    <!-- 环形图 -->
+    <ChartCard title="Total Savings" :option="pieOption" height="280px" />
+  </div>
+</template>
+```
+
+# 4) 数据服务（先 Mock，等后端补汇总接口再切换）
+
+后端已有**库存台账**分页与导出（可据此做本地聚合），以及销售/收货等业务接口；待提供专门汇总接口前，我们先返回假数据，函数签名不变，方便替换实现。 
+
+`src/services/dashboard.ts`
+
+```ts
+import http from '@/api/http';
+
+// === 真实实现（预留） ===
+// 建议后端新增：GET /api/reports/summary?from=2025-01-01&to=2025-12-31
+// 返回 { earnings, spendings, savings, inventoryValue, savingsBreakdown }
+export async function fetchSummary(params?: {from?:string; to?:string}) {
+  // return http.get('/reports/summary', { params });
+  return null; // 占位
+}
+
+// 也可先用库存台账聚合：/api/reports/ledger?page=0&size=... （本地汇总）:contentReference[oaicite:4]{index=4}
+export async function fetchLedgerAndAggregate() {
+  // const page = await http.get('/reports/ledger', { params: { page:0, size:500 }});
+  // TODO: 统计 earnings/spendings by reason=SO/GRN 等
+  return null; // 占位
+}
+
+// === 对外暴露：目前用 Mock，接口稳定后切换到上面 ===
+export async function getDashboardSummary() {
+  // 假数据：方便先出 UI
+  return {
+    earnings: 928.41,
+    spendings: 169.43,
+    savings: 406.27,
+    inventoryValue: 1854.08,
+    savingsBreakdown: { dream: 251.9, edu: 200 * 0.83, health: 30.8 }
+  };
+}
+
+export async function getMonthlySeries() {
+  const months = ['Jan','Feb','Mar','Apr','May','Jun'];
+  const earnings = [620,780,260,736,860,520];
+  const spendings = [180,300,120,480,260,420];
+  return { months, earnings, spendings };
+}
+```
+
+> 说明：后端目前明确存在的接口包括**登录**（获取 JWT）、**销售创建/确认**（会自动生成发票和应收）、**采购 GRN 收货**（会自动生成应付）以及**台账报表**（分页/导出）。这些为我们后续真实统计提供数据来源。  
+
+---
+
+# 5) 小改造：Dashboard 页面路由 meta 标题（可选）
+
+```ts
+// router/index.ts 中 dashboard 路由
+{ path: "", name: "dashboard", component: () => import("@/views/Dashboard.vue"), meta: { title: "Overview" } }
+```
+
+---
+
+## 接下来你会看到什么
+
+* 页面已出现与示意图一致的**四张指标卡**、**一张柱状图**、**一张环形图**，窗口缩放自适应。
+* 服务层已留好 `fetchSummary` 与 `fetchLedgerAndAggregate` 的**真实实现入口**，等后端暴露汇总接口，或我们用**台账接口本地聚合**来计算统计值（台账接口：`GET /api/reports/ledger`；支持 CSV 导出用于校验）。
+
+---
+
+## 下一步（建议）
+
+1. **把“台账聚合”补上**：从 `/api/reports/ledger` 拉取最近 N 天数据，按 `reason`/`refType` 汇总，填入图表（我来给你写聚合代码）。
+2. **最新交易表格**：调销售/收货列表接口，展示“Latest Transaction”区块（先各取最近 10 条）。
+3. **侧边导航路由占位**：采购/销售/库存页骨架。
+
+要不要我现在就把**台账聚合统计**写上（纯前端聚合版），把假数据替换掉？
+
+
+
+好，按你的 API 来接：我把仪表盘的数据全部改成**实时请求后端**并做**前端聚合**，不再用假数据。思路是：
+
+* 应收（AR）与应付（AP）余额：分别分页拉取
+  `GET /api/ar/bills?status=OPEN&page=0&size=20`、`GET /api/ap/bills?status=OPEN&page=0&size=20`，把 `amount` 相加作为“Earnings/Spendings”卡片（名称你要改成“应收/应付”也行）。 
+
+* 库存价值 & 月度柱状图：分页拉取台账
+  `GET /api/reports/ledger?page=0&size=20`，按 `eventTime` 聚合：
+
+  * **入库价值**：`qtyChange > 0` 的 `qtyChange * cost`
+  * **出库成本(COGS)**：`qtyChange < 0` 的 `-qtyChange * cost`
+    再按月份汇总做双柱图，同时累计求“当期入库/出库价值”。接口字段：`eventTime, qtyChange, cost, reason ...`。
+
+> 统一鉴权：先 `POST /api/auth/login` 取 `data.token`，其余请求带 `Authorization: Bearer <JWT>`。
+
+---
+
+# 代码改动
+
+## 1) services：真正拉接口并聚合
+
+`src/services/dashboard.ts`
+
+```ts
+import http from '@/api/http';
+
+// —— 工具：分页迭代（Spring Page）
+async function* pageIter<T>(url: string, params: Record<string, any> = {}, pageSize = 50, maxPages = 20) {
+  for (let p = 0; p < maxPages; p++) {
+    const data = await http.get(url, { params: { page: p, size: pageSize, ...params } });
+    // 兼容 Spring Page 结构：{content, totalPages, number, size ...}
+    const content: T[] = data?.content ?? data?.data?.content ?? data ?? [];
+    yield content;
+    const totalPages = data?.totalPages ?? data?.data?.totalPages;
+    if ((totalPages != null && p + 1 >= totalPages) || content.length < pageSize) break;
+  }
+}
+
+// === 1) AR/AP 余额（OPEN） ===
+export async function getOpenARAmount() {
+  let sum = 0;
+  for await (const items of pageIter<any>('/ar/bills', { status: 'OPEN' }, 50)) {
+    for (const it of items) sum += Number(it.amount || 0);
+  }
+  return sum;
+}
+export async function getOpenAPAmount() {
+  let sum = 0;
+  for await (const items of pageIter<any>('/ap/bills', { status: 'OPEN' }, 50)) {
+    for (const it of items) sum += Number(it.amount || 0);
+  }
+  return sum;
+}
+
+// === 2) 台账聚合：库存入库价值 & 出库成本（可按日期过滤） ===
+export type LedgerAggParams = { from?: string; to?: string; limitPages?: number };
+export async function getLedgerAggregates(params: LedgerAggParams = {}) {
+  const { from, to, limitPages = 12 } = params;
+  const inByMonth: Record<string, number> = {};   // 入库价值
+  const outByMonth: Record<string, number> = {};  // 出库成本（COGS）
+  let inboundTotal = 0, outboundTotal = 0;
+
+  let pageCount = 0;
+  for await (const items of pageIter<any>('/reports/ledger', {}, 200, limitPages)) {
+    pageCount++;
+    for (const row of items) {
+      const t = row.eventTime ? new Date(row.eventTime) : null;
+      if (t && ((from && t < new Date(from)) || (to && t > new Date(to)))) continue;
+
+      const qty = Number(row.qtyChange || 0);
+      const cost = Number(row.cost || 0);
+      const amount = Math.abs(qty) * cost;
+      const key = t ? `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}` : 'unknown';
+
+      if (qty > 0) {
+        inboundTotal += amount;
+        inByMonth[key] = (inByMonth[key] || 0) + amount;
+      } else if (qty < 0) {
+        outboundTotal += amount;
+        outByMonth[key] = (outByMonth[key] || 0) + amount;
+      }
+    }
+    // 若某页不足 pageSize，pageIter 自己会停；否则受 maxPages/limitPages 限制
+  }
+
+  // 构造最近 6 个月序列
+  const months: string[] = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    months.push(key);
+  }
+
+  const earningsSeries = months.map((m) => Math.round((outByMonth[m] || 0) * 100) / 100); // 这里“earnings”用作销售成本序列
+  const spendingsSeries = months.map((m) => Math.round((inByMonth[m] || 0) * 100) / 100);
+
+  return {
+    inboundTotal,    // 入库价值总计（GRN 等）
+    outboundTotal,   // 出库成本总计（SO 等）
+    months,
+    earningsSeries,  // 实际为 COGS，可在 UI 上标注
+    spendingsSeries, // 实际为 inbound value
+  };
+}
+
+// === 3) 汇总给 Dashboard ===
+export async function getDashboardSummaryReal() {
+  const [ar, ap, led] = await Promise.all([
+    getOpenARAmount(),
+    getOpenAPAmount(),
+    getLedgerAggregates({ limitPages: 12 })
+  ]);
+  return {
+    earnings: ar,            // 建议文案：应收余额
+    spendings: ap,           // 建议文案：应付余额
+    savings: Math.max(ar - ap, 0), // 占位含义：净应收（可换成资金余额后续调整）
+    inventoryValue: Math.max(led.inboundTotal - led.outboundTotal, 0), // 粗略库存价值变动（如需更准可换余额表接口）
+    chart: {
+      months: led.months,
+      earnings: led.earningsSeries,
+      spendings: led.spendingsSeries
+    }
+  };
+}
+```
+
+> 以上接口路径均直接来自你的 API 文档：AR/AP 分页与台账分页；统一鉴权同文档规定。   
+
+---
+
+## 2) Dashboard 页面：替换为真实数据
+
+`src/views/Dashboard.vue`
+
+```vue
+<script setup lang="ts">
+import { reactive, onMounted } from 'vue';
+import ChartCard from '@/components/ChartCard.vue';
+import { getDashboardSummaryReal } from '@/services/dashboard';
+
+const summary = reactive({
+  earnings: 0,  // 应收余额
+  spendings: 0, // 应付余额
+  savings: 0,
+  inventoryValue: 0,
+});
+
+const barOption = reactive({} as any);
+
+onMounted(async () => {
+  const { earnings, spendings, savings, inventoryValue, chart } = await getDashboardSummaryReal();
+  Object.assign(summary, { earnings, spendings, savings, inventoryValue });
+
+  Object.assign(barOption, {
+    tooltip: { trigger:'axis' },
+    legend: { data:['COGS(出库成本)','Inbound(入库价值)'] },
+    xAxis: { type:'category', data: chart.months },
+    yAxis: { type:'value' },
+    series: [
+      { name:'COGS(出库成本)', type:'bar', data: chart.earnings, barMaxWidth: 28 },
+      { name:'Inbound(入库价值)', type:'bar', data: chart.spendings, barMaxWidth: 28 }
+    ]
+  });
+});
+</script>
+
+<template>
+  <div class="space-y-6">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <el-card><div>应收余额(AR)<br/><b>￥{{ summary.earnings.toFixed(2) }}</b></div></el-card>
+      <el-card><div>应付余额(AP)<br/><b>￥{{ summary.spendings.toFixed(2) }}</b></div></el-card>
+      <el-card><div>净应收(AR-AP)<br/><b>￥{{ summary.savings.toFixed(2) }}</b></div></el-card>
+      <el-card><div>库存价值(估)<br/><b>￥{{ summary.inventoryValue.toFixed(2) }}</b></div></el-card>
+    </div>
+
+    <ChartCard title="月度入库/出库成本" :option="barOption" height="320px" />
+  </div>
+</template>
+```
+
+---
+
+## 3) 注意点（先说明，再逐步优化）
+
+* **AR/AP 总额**：目前取 `status=OPEN` 的账单相加，贴近财务口径。需要其他口径（如已收款/已付款统计），按状态切换即可。 
+* **库存价值**：用台账 `qtyChange * cost` 的“累计入库-累计出库”近似。后续可以单独做“库存余额表”接口更精准（期初/期末/加权平均成本）。字段来自台账响应。
+* **时间范围**：`getLedgerAggregates` 预留了 `from/to`，后续在 UI 加日期筛选即可。
+* **性能**：分页拉取做了上限 `limitPages`，可根据数据量调整；或让后端提供聚合接口（建议：`GET /api/reports/summary`）。
+
+---
+
+要不要我下一步把**“Latest Transactions（最近交易）”**区块接上？我会直接取台账第一页 10 条，显示 `eventTime / reason / refType#refId / qtyChange / cost`，并加上跳转到“销售/收货/退货/调拨”的详情入口。
+
+
+好的，现在把 Dashboard 的 **Latest Transactions（最近交易）** 接上，直接读你后端的**库存台账分页**接口并渲染表格，不再使用任何假数据。
+
+> 数据来源：`GET /api/reports/ledger?page=0&size=20`，响应字段包含 `eventTime, qtyChange, cost, reason, refType, refId` 等；支持 CSV 导出。其余接口均需携带 `Authorization: Bearer <JWT>`（登录 `POST /api/auth/login` 后获取）。 
+
+---
+
+# 1) services：读取台账前 N 条
+
+`src/services/ledger.ts`
+
+```ts
+import http from '@/api/http';
+
+export type LedgerRow = {
+  id: number;
+  eventTime: string; // ISO
+  bookId: number;
+  locationId: number;
+  qtyChange: number;
+  cost: number;
+  reason: string;   // e.g. GRN/SO/RET/ADJ/TRANSFER...
+  refType: string;  // e.g. SO/GRN/RETURN/TRANSFER
+  refId: number;
+};
+
+// 读取最近交易（台账第一页），并裁剪成前 limit 条
+export async function fetchLatestTransactions(limit = 10): Promise<LedgerRow[]> {
+  const page = await http.get('/reports/ledger', { params: { page: 0, size: Math.max(20, limit) } });
+  const list: LedgerRow[] = page?.content ?? page ?? [];
+  return list.slice(0, limit);
+}
+```
+
+> 台账分页与字段定义见报表章节。
+
+---
+
+# 2) Dashboard：新增“Latest Transaction”区块
+
+在 `src/views/Dashboard.vue` 里补充表格（保留你之前的卡片与图表代码不变，只新增下面这段）：
+
+```vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { fetchLatestTransactions, type LedgerRow } from '@/services/ledger';
+
+const latest = ref<LedgerRow[]>([]);
+
+function reasonTagType(r: string) {
+  if (r === 'SO') return 'danger';           // 出库
+  if (r === 'GRN') return 'success';         // 入库
+  if (r === 'RETURN_SALES') return 'info';   // 销退入库
+  if (r === 'RETURN_PURCHASE') return 'warning'; // 采退出库
+  if (r === 'ADJ') return 'primary';         // 调整
+  return 'info';
+}
+
+onMounted(async () => {
+  latest.value = await fetchLatestTransactions(10);
+});
+</script>
+
+<template>
+  <!-- ...（概览卡片 & 图表） -->
+
+  <el-card class="mt-6">
+    <template #header>
+      <div class="flex items-center justify-between">
+        <span>Latest Transactions</span>
+        <RouterLink to="/inventory/ledger">View all</RouterLink>
+      </div>
+    </template>
+
+    <el-table :data="latest" size="small" stripe>
+      <el-table-column label="Time" prop="eventTime" width="180">
+        <template #default="{ row }">
+          {{ new Date(row.eventTime).toLocaleString() }}
+        </template>
+      </el-table-column>
+      <el-table-column label="Reason" width="140">
+        <template #default="{ row }">
+          <el-tag :type="reasonTagType(row.reason)">{{ row.reason }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="Ref" width="160">
+        <template #default="{ row }">
+          {{ row.refType }}#{{ row.refId }}
+        </template>
+      </el-table-column>
+      <el-table-column label="Qty" width="100">
+        <template #default="{ row }">
+          <span :style="{color: row.qtyChange < 0 ? '#f56c6c' : '#67c23a'}">
+            {{ row.qtyChange }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="Cost" width="120">
+        <template #default="{ row }">
+          ￥{{ (Math.abs(row.qtyChange) * row.cost).toFixed(2) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="Book/Location">
+        <template #default="{ row }">
+          #{{ row.bookId }} @ L{{ row.locationId }}
+        </template>
+      </el-table-column>
+
+      <el-table-column label="Action" width="140" align="center" fixed="right">
+        <template #default="{ row }">
+          <RouterLink
+            v-if="row.refType==='SO'"
+            :to="`/sales/orders/${row.refId}`"
+          >查看销售</RouterLink>
+          <RouterLink
+            v-else-if="row.refType==='GRN'"
+            :to="`/purchase/grn/${row.refId}`"
+          >查看收货</RouterLink>
+          <RouterLink
+            v-else-if="row.refType==='TRANSFER'"
+            :to="`/inventory/transfers/${row.refId}`"
+          >查看调拨</RouterLink>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
+    </el-table>
+  </el-card>
+</template>
+```
+
+---
+
+# 3) 路由占位（便于跳转）
+
+先给详情页放占位路由，后续再填页面：
+
+```ts
+// src/router/index.ts children 里追加
+{ path: "sales/orders/:id", name: "sales-order-detail", component: () => import("@/views/sales/OrderDetail.vue") },
+{ path: "purchase/grn/:id", name: "purchase-grn-detail", component: () => import("@/views/purchase/GrnDetail.vue") },
+{ path: "inventory/transfers/:id", name: "transfer-detail", component: () => import("@/views/inventory/TransferDetail.vue") },
+{ path: "inventory/ledger", name: "ledger", component: () => import("@/views/inventory/Ledger.vue") },
+```
+
+---
+
+## 说明与后续
+
+* 台账接口字段与路径已对齐文档；若你要按**时间区间、仓库、出入库类型**筛选，后端可按文档“可拓展筛选”加参数，我这边的 `fetchLatestTransactions` 也很好扩展。 
+* 顶部“View all”可跳到一个台账列表页（`/inventory/ledger`），下一步我可以把这个列表页也做好，带筛选、导出按钮（命中 `GET /api/reports/ledger/export`）。
+
+需要的话，我现在就把 **台账列表页 + 导出** 做上？
+
+
+
+好，给你把**台账列表页 + 筛选 + CSV 导出**一次到位，全部按你的 API 开发，不用假数据。
+
+---
+
+# 1) service：台账分页 & 导出 CSV
+
+`src/services/ledger.ts`（在先前文件基础上补充）
+
+```ts
+import http from '@/api/http';
+
+export type LedgerRow = {
+  id: number;
+  eventTime: string;
+  bookId: number;
+  locationId: number;
+  qtyChange: number;
+  cost: number;
+  reason: string;   // GRN / SO / RETURN_* / ADJ / TRANSFER ...
+  refType: string;  // SO / GRN / TRANSFER ...
+  refId: number;
+};
+
+export type LedgerQuery = {
+  page?: number; size?: number;
+  from?: string; to?: string;         // 预留：后端可扩展支持
+  locationId?: number | string;
+  reason?: string;
+  refType?: string;
+  keyword?: string;                    // 预留：书名/ISBN/单号等
+};
+
+// 分页查询（/api/reports/ledger）
+export async function fetchLedgerPage(params: LedgerQuery = {}) {
+  const page = await http.get('/reports/ledger', { params });
+  // 兼容：后端统一返回 ApiResponse{data=Page}
+  const data = page?.data ?? page;
+  return {
+    content: data.content ?? [],
+    totalElements: data.totalElements ?? 0,
+    totalPages: data.totalPages ?? 1,
+    number: data.number ?? 0,
+    size: data.size ?? (params.size ?? 20),
+  };
+}
+
+// 导出 CSV（/api/reports/ledger/export）
+export async function exportLedgerCSV(params: LedgerQuery = {}) {
+  // 注意：必须使用 blob
+  const blob = await http.get('/reports/ledger/export', { params, responseType: 'blob' as any });
+  const url = window.URL.createObjectURL(new Blob([blob]));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'stock_ledger.csv';
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(url);
+  a.remove();
+}
+
+// 取最近 N 条（用于 Dashboard）
+export async function fetchLatestTransactions(limit = 10) {
+  const page = await fetchLedgerPage({ page: 0, size: Math.max(20, limit) });
+  return page.content.slice(0, limit) as LedgerRow[];
+}
+```
+
+> 依据文档：分页接口 `GET /api/reports/ledger?page=0&size=20`、导出接口 `GET /api/reports/ledger/export`（下载 `stock_ledger.csv`）；其余请求需带 `Authorization: Bearer <JWT>`。  
+
+---
+
+# 2) 路由占位
+
+`src/router/index.ts`（children 里新增）
+
+```ts
+{ path: "inventory/ledger", name: "ledger", component: () => import("@/views/inventory/Ledger.vue"), meta: { title: "库存台账" } },
+```
+
+---
+
+# 3) 台账列表页（筛选 + 表格 + 合计 + 导出）
+
+`src/views/inventory/Ledger.vue`
+
+```vue
+<template>
+  <div class="space-y-4">
+    <!-- 查询区 -->
+    <el-card>
+      <el-form :inline="true" :model="q" class="flex flex-wrap items-end gap-3">
+        <el-form-item label="日期">
+          <el-date-picker v-model="dateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" />
+        </el-form-item>
+        <el-form-item label="仓库">
+          <el-input v-model="q.locationId" placeholder="Location ID" style="width: 180px" clearable />
+        </el-form-item>
+        <el-form-item label="原因">
+          <el-select v-model="q.reason" placeholder="All" clearable style="width: 160px">
+            <el-option label="GRN(收货入库)" value="GRN" />
+            <el-option label="SO(销售出库)" value="SO" />
+            <el-option label="RETURN_SALES(销售退货)" value="RETURN_SALES" />
+            <el-option label="RETURN_PURCHASE(采购退货)" value="RETURN_PURCHASE" />
+            <el-option label="ADJ(调整)" value="ADJ" />
+            <el-option label="TRANSFER(调拨)" value="TRANSFER" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="单据类型">
+          <el-select v-model="q.refType" placeholder="All" clearable style="width: 160px">
+            <el-option label="SO" value="SO" />
+            <el-option label="GRN" value="GRN" />
+            <el-option label="TRANSFER" value="TRANSFER" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-input v-model="q.keyword" placeholder="ISBN/书名/单号" clearable style="width: 200px" />
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" @click="onSearch">查询</el-button>
+          <el-button @click="onReset">重置</el-button>
+          <el-button type="success" :loading="exporting" @click="onExport">导出 CSV</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 列表区 -->
+    <el-card>
+      <el-table :data="rows" stripe height="560" v-loading="loading" @sort-change="onSort">
+        <el-table-column prop="eventTime" label="时间" width="180" sortable="custom">
+          <template #default="{ row }">{{ new Date(row.eventTime).toLocaleString() }}</template>
+        </el-table-column>
+        <el-table-column prop="reason" label="原因" width="140">
+          <template #default="{ row }">
+            <el-tag :type="reasonTagType(row.reason)">{{ row.reason }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="refType" label="单据" width="140">
+          <template #default="{ row }">{{ row.refType }}#{{ row.refId }}</template>
+        </el-table-column>
+        <el-table-column prop="bookId" label="Book" width="100" />
+        <el-table-column prop="locationId" label="Location" width="110" />
+        <el-table-column prop="qtyChange" label="数量" width="110" align="right">
+          <template #default="{ row }">
+            <span :style="{color: row.qtyChange < 0 ? '#f56c6c' : '#67c23a'}">{{ row.qtyChange }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="单价(成本)" width="120" align="right">
+          <template #default="{ row }">￥{{ Number(row.cost).toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="金额(绝对值)" width="140" align="right">
+          <template #default="{ row }">￥{{ (Math.abs(row.qtyChange) * Number(row.cost)).toFixed(2) }}</template>
+        </el-table-column>
+      </el-table>
+
+      <div class="flex items-center justify-between mt-3">
+        <div class="text-sm text-gray-500">
+          入库金额小计：<b>￥{{ inboundTotal.toFixed(2) }}</b>，
+          出库成本小计：<b>￥{{ outboundTotal.toFixed(2) }}</b>
+        </div>
+        <el-pagination
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :total="total"
+          v-model:page-size="q.size"
+          v-model:current-page="currentPage"
+          :page-sizes="[20,50,100]"
+          @size-change="load"
+          @current-change="load"
+        />
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref, watch } from 'vue';
+import { fetchLedgerPage, exportLedgerCSV, type LedgerRow, type LedgerQuery } from '@/services/ledger';
+
+const q = reactive<LedgerQuery>({ page: 0, size: 20, reason: '', refType: '', locationId: undefined, keyword: '' });
+const dateRange = ref<string[] | null>(null);
+const loading = ref(false);
+const exporting = ref(false);
+const rows = ref<LedgerRow[]>([]);
+const total = ref(0);
+const currentPage = ref(1);
+
+const inboundTotal = ref(0);   // 本页入库金额（qty>0）
+const outboundTotal = ref(0);  // 本页出库成本（qty<0）
+
+function reasonTagType(r: string) {
+  if (r === 'SO') return 'danger';
+  if (r === 'GRN') return 'success';
+  if (r?.startsWith('RETURN')) return 'warning';
+  if (r === 'ADJ') return 'primary';
+  return 'info';
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    q.page = currentPage.value - 1;
+    if (dateRange.value?.length === 2) {
+      q.from = dateRange.value[0]; q.to = dateRange.value[1];
+    } else {
+      q.from = q.to = undefined;
+    }
+    const page = await fetchLedgerPage(q);
+    rows.value = page.content;
+    total.value = page.totalElements;
+    // 合计（当前页）
+    let inSum = 0, outSum = 0;
+    for (const r of rows.value) {
+      const amount = Math.abs(Number(r.qtyChange)) * Number(r.cost);
+      if (Number(r.qtyChange) > 0) inSum += amount; else if (Number(r.qtyChange) < 0) outSum += amount;
+    }
+    inboundTotal.value = Number(inSum.toFixed(2));
+    outboundTotal.value = Number(outSum.toFixed(2));
+  } finally {
+    loading.value = false;
+  }
+}
+
+function onSearch() {
+  currentPage.value = 1;
+  load();
+}
+function onReset() {
+  Object.assign(q, { page: 0, size: 20, reason: '', refType: '', locationId: undefined, keyword: '' });
+  dateRange.value = null;
+  currentPage.value = 1;
+  load();
+}
+function onSort() {
+  // 预留：后端若支持排序，可把字段和顺序传给 fetchLedgerPage
+}
+
+async function onExport() {
+  exporting.value = true;
+  try {
+    await exportLedgerCSV(q);
+  } finally {
+    exporting.value = false;
+  }
+}
+
+watch(() => [q.size], load, { immediate: true });
+load();
+</script>
+```
+
+> 表格数据来源即“库存台账分页”接口；导出按钮直连“导出台账 CSV”，文件名为 `stock_ledger.csv`。
+
+---
+
+## 4) 顶部 Dashboard 的 “View all” 已能跳转
+
+之前在 Dashboard 加过 `to="/inventory/ledger"` 的链接，现在会打开新页面。
+
+---
+
+## 5) 说明
+
+* 目前筛选项里的“日期/仓库/原因/单据类型/关键字”已在前端表单体现；如果你准备在后端按这些字段加查询参数（文档留有“可拓展筛选”指引），前端已预留同名参数。
+* 导出遵循文档 `GET /api/reports/ledger/export`（需 JWT 头），已以 Blob 下载。
+* 权限：台账分页 ADMIN/USER 可读，导出需要 ADMIN。
+
+---
+
+要不要我继续把**采购 GRN 详情页**和**销售订单详情页**的占位也接上（能根据 `refType#refId` 一键跳转）？如果可以，我直接按你文档里的接口把两个详情页的“基础信息 + 行项目 + 关联单据”做出来。
+
+
+
+进度先汇报一下，然后给你把 **销售订单详情（SO）** 和 **收货单详情（GRN）** 的页面骨架+数据拉取实现好（严格基于你现在文档里可用的接口）。
+
+# ✅ 当前已完成
+
+* 登录鉴权（JWT）与 Axios 拦截器；其余接口带 `Authorization: Bearer <JWT>`。
+* 布局框架（Sidebar/Topbar）+ 路由守卫。
+* Dashboard：
+
+  * 顶部 4 卡：**应收(AR)余额**、**应付(AP)余额**、净应收、库存价值（基于台账入/出库近似）。AR/AP 来自 `GET /api/ar/bills?status=OPEN` 与 `GET /api/ap/bills?status=OPEN` 聚合。
+  * 月度柱状图：台账分页 `GET /api/reports/ledger` 聚合入库价值与出库成本。
+  * Latest Transactions：台账第一页 10 条，带跳转。
+* **库存台账页**：分页、筛选（前端预留）、CSV 导出对接 `GET /api/reports/ledger/export`。
+
+---
+
+# 🧩 接下来：SO/GRN 详情页（基于“台账”重建行项目）
+
+> 由于 v2.1 文档尚未列出「销售订单详情 GET」或「GRN 详情 GET」接口，我们采用**台账**按 `refType + refId` 聚合行项目的做法来还原明细；图书名称用 `GET /api/books/{id}` 补齐。后续如后端补充 `/api/sales/orders/{id}`、`/api/purchase/grn/{id}` 等详情接口，再无缝切换为直读详情。
+> 参考：台账分页字段含 `eventTime, bookId, locationId, qtyChange, cost, reason, refType, refId`；图书详情 `GET /api/books/{id}`。 
+
+## 1) Service：按单据聚合台账行
+
+`src/services/docDetail.ts`
+
+```ts
+import http from '@/api/http';
+
+// 读取所有台账（限制页数）并按 refType/refId 过滤
+export async function fetchLedgerByRef(refType: string, refId: number, maxPages = 20, pageSize = 200) {
+  const all: any[] = [];
+  for (let p = 0; p < maxPages; p++) {
+    const page = await http.get('/reports/ledger', { params: { page: p, size: pageSize } });
+    const content = page?.content ?? page?.data?.content ?? page ?? [];
+    for (const r of content) {
+      if (String(r.refType) === refType && Number(r.refId) === Number(refId)) all.push(r);
+    }
+    const totalPages = page?.totalPages ?? page?.data?.totalPages;
+    if ((totalPages != null && p + 1 >= totalPages) || content.length < pageSize) break;
+  }
+  return all;
+}
+
+// 批量取书籍标题
+export async function fetchBookTitles(ids: number[]) {
+  const uniq = Array.from(new Set(ids.filter(Boolean)));
+  const map: Record<number, string> = {};
+  await Promise.all(uniq.map(async (id) => {
+    const b = await http.get(`/books/${id}`);
+    map[id] = b?.title || b?.data?.title || `#${id}`;
+  }));
+  return map;
+}
+```
+
+*台账与图书接口出处*： 
+
+---
+
+## 2) 销售订单详情页（SalesOrderDetail.vue）
+
+路由：`/sales/orders/:id`（你之前已加占位）
+
+`src/views/sales/OrderDetail.vue`
+
+```vue
+<template>
+  <div class="space-y-4">
+    <el-card>
+      <template #header>
+        <div class="flex items-center justify-between">
+          <div class="font-semibold">Sales Order #{{ soId }}</div>
+          <div class="flex gap-2">
+            <el-button type="primary" :loading="confirming" @click="onConfirm">确认出库并生成发票/AR</el-button>
+          </div>
+        </div>
+      </template>
+
+      <div class="grid md:grid-cols-4 gap-4 text-sm">
+        <div><b>单据类型：</b>SO</div>
+        <div><b>单据ID：</b>{{ soId }}</div>
+        <div><b>时间区间：</b>{{ timeRange || '—' }}</div>
+        <div><b>关联台账条数：</b>{{ rows.length }}</div>
+      </div>
+    </el-card>
+
+    <el-card>
+      <template #header>明细</template>
+      <el-table :data="itemRows" stripe>
+        <el-table-column label="图书" min-width="220">
+          <template #default="{ row }">{{ titles[row.bookId] || ('#'+row.bookId) }}</template>
+        </el-table-column>
+        <el-table-column prop="qty" label="数量(出)" width="120" align="right">
+          <template #default="{ row }"><span style="color:#f56c6c">-{{ Math.abs(row.qty) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="unitCost" label="成本单价" width="120" align="right">
+          <template #default="{ row }">￥{{ row.unitCost.toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="成本金额" width="140" align="right">
+          <template #default="{ row }">￥{{ (Math.abs(row.qty) * row.unitCost).toFixed(2) }}</template>
+        </el-table-column>
+      </el-table>
+
+      <div class="mt-3 text-right text-sm">
+        出库成本合计：<b>￥{{ totalCost.toFixed(2) }}</b>
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, computed } from 'vue';
+import { useRoute } from 'vue-router';
+import http from '@/api/http';
+import { fetchLedgerByRef, fetchBookTitles } from '@/services/docDetail';
+
+const route = useRoute();
+const soId = Number(route.params.id);
+const rows = ref<any[]>([]);
+const titles = ref<Record<number,string>>({});
+const confirming = ref(false);
+
+const itemRows = computed(() => rows.value.map(r => ({
+  bookId: r.bookId,
+  qty: Number(r.qtyChange || 0),     // SO 为负数
+  unitCost: Number(r.cost || 0)
+})));
+const totalCost = computed(() =>
+  itemRows.value.reduce((s,it)=>s + Math.abs(it.qty)*it.unitCost,0)
+);
+const timeRange = computed(() => {
+  if (!rows.value.length) return '';
+  const times = rows.value.map(r => +new Date(r.eventTime)).sort((a,b)=>a-b);
+  const fmt = (t:number)=> new Date(t).toLocaleString();
+  return `${fmt(times[0])} ~ ${fmt(times[times.length-1])}`;
+});
+
+async function load() {
+  rows.value = await fetchLedgerByRef('SO', soId);
+  titles.value = await fetchBookTitles(rows.value.map(r=>r.bookId));
+}
+
+async function onConfirm() {
+  confirming.value = true;
+  try {
+    await http.post(`/sales/orders/${soId}/confirm`, {}); // 扣库存+生成发票与应收
+    await load();
+  } finally {
+    confirming.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+```
+
+* 确认按钮对接：`POST /api/sales/orders/{id}/confirm`（库存扣减 + 生成发票 + 生成 AR）。
+* 行项目来源：台账 `refType=SO` 的记录（`qtyChange < 0`，以成本维度展示 COGS）。
+
+> 备注：当前 API 未提供销售“售价/折扣/税额”的读取接口，因此本页明细以**成本视角**展现（COGS）。后续如补 `/api/sales/orders/{id}` 或 `/api/invoices/{id}` 的 GET，再展示销售金额与税额。
+
+---
+
+## 3) GRN 详情页（GrnDetail.vue）
+
+路由：`/purchase/grn/:id`
+
+`src/views/purchase/GrnDetail.vue`
+
+```vue
+<template>
+  <div class="space-y-4">
+    <el-card>
+      <template #header>
+        <div class="flex items-center justify-between">
+          <div class="font-semibold">GRN #{{ grnId }}</div>
+          <div class="text-sm text-gray-500">收货入库 + 自动创建 AP</div>
+        </div>
+      </template>
+
+      <div class="grid md:grid-cols-4 gap-4 text-sm">
+        <div><b>单据类型：</b>GRN</div>
+        <div><b>单据ID：</b>{{ grnId }}</div>
+        <div><b>时间区间：</b>{{ timeRange || '—' }}</div>
+        <div><b>关联台账条数：</b>{{ rows.length }}</div>
+      </div>
+    </el-card>
+
+    <el-card>
+      <template #header>明细</template>
+      <el-table :data="itemRows" stripe>
+        <el-table-column label="图书" min-width="220">
+          <template #default="{ row }">{{ titles[row.bookId] || ('#'+row.bookId) }}</template>
+        </el-table-column>
+        <el-table-column prop="qty" label="数量(入)" width="120" align="right">
+          <template #default="{ row }"><span style="color:#67c23a">+{{ row.qty }}</span></template>
+        </el-table-column>
+        <el-table-column prop="unitCost" label="入库单价" width="120" align="right">
+          <template #default="{ row }">￥{{ row.unitCost.toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="金额" width="140" align="right">
+          <template #default="{ row }">￥{{ (row.qty * row.unitCost).toFixed(2) }}</template>
+        </el-table-column>
+      </el-table>
+
+      <div class="mt-3 text-right text-sm">
+        入库金额合计：<b>￥{{ totalAmount.toFixed(2) }}</b>
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { fetchLedgerByRef, fetchBookTitles } from '@/services/docDetail';
+
+const route = useRoute();
+const grnId = Number(route.params.id);
+const rows = ref<any[]>([]);
+const titles = ref<Record<number,string>>({});
+
+const itemRows = computed(() => rows.value.map(r => ({
+  bookId: r.bookId,
+  qty: Math.max(0, Number(r.qtyChange || 0)), // GRN 为正数
+  unitCost: Number(r.cost || 0)
+})));
+const totalAmount = computed(() =>
+  itemRows.value.reduce((s,it)=>s + it.qty*it.unitCost,0)
+);
+const timeRange = computed(() => {
+  if (!rows.value.length) return '';
+  const times = rows.value.map(r => +new Date(r.eventTime)).sort((a,b)=>a-b);
+  const fmt = (t:number)=> new Date(t).toLocaleString();
+  return `${fmt(times[0])} ~ ${fmt(times[times.length-1])}`;
+});
+
+async function load() {
+  rows.value = await fetchLedgerByRef('GRN', grnId);
+  titles.value = await fetchBookTitles(rows.value.map(r=>r.bookId));
+}
+
+onMounted(load);
+</script>
+```
+
+* GRN 说明：收货入库 + 自动生成 AP，应付列表可通过 `/api/ap/bills?status=OPEN` 查看到对应供应商账单（本页先聚焦入库明细与金额）。 
+* 行项目来源：台账 `refType=GRN`。
+
+---
+
+## 4) 路由（若还没加）
+
+```ts
+// src/router/index.ts -> children:
+{ path: "sales/orders/:id", name: "sales-order-detail", component: () => import("@/views/sales/OrderDetail.vue") },
+{ path: "purchase/grn/:id", name: "purchase-grn-detail", component: () => import("@/views/purchase/GrnDetail.vue") },
+```
+
+---
+
+## 5) 后续可选优化
+
+* **过滤式拉取台账**：若后端后续支持 `GET /api/reports/ledger?refType=SO&refId=101` 等筛选参数，前端即可改为单页查询，减少分页遍历。
+* **补充明细接口**：建议新增 `GET /api/sales/orders/{id}` 与 `GET /api/purchase/grn/{id}`，返回 head+items；销售页就能展示“售价/折扣/税额”。
+* **一键导出**：为 SO/GRN 详情增加“打印/导出 PDF/CSV”，与你的“打印与导出设计”一致。
+* **权限状态**：根据“角色与权限矩阵”，隐藏非 ADMIN 的“确认”按钮。
+
+---
+
+需要我再把 **SO 列表页** / **GRN 列表页** 的分页检索做上（按日期、客户/供应商筛选，带跳详情）吗？如果可以，我直接按你“设计思路”里的字段把查询表单和表格列先摆好，等后端补 GET 列表接口时直接切换数据源。
+
+
+
+太好了！我直接把 **销售订单列表（SO List）** 和 **收货单列表（GRN List）** 两个页面做成——基于你现有的 **库存台账分页** 接口，把相同 `refType + refId` 的台账行聚合成“单据”，支持分页、日期/仓库筛选、跳详情、导出（后续有原生的 `GET /api/sales/orders` / `GET /api/purchase/grn` 再切换数据源即可）。
+
+> 数据来源：`GET /api/reports/ledger?page=0&size=20`（含 `eventTime, bookId, locationId, qtyChange, cost, reason, refType, refId` 字段）；导出台账：`GET /api/reports/ledger/export`；所有请求需带 JWT。 
+
+---
+
+## 1) service：基于台账聚合成“单据列表”
+
+新建 `src/services/docsList.ts`：
+
+```ts
+import http from '@/api/http';
+
+export type DocListQuery = {
+  from?: string; to?: string;
+  locationId?: number | string;
+  page?: number; size?: number;              // 前端分页（对聚合后的单据）
+};
+
+type LedgerRow = {
+  eventTime: string;
+  locationId: number;
+  qtyChange: number;
+  cost: number;
+  refType: string;
+  refId: number;
+  bookId: number;
+};
+
+async function fetchLedgerPage(page:number, size:number){
+  const res = await http.get('/reports/ledger', { params: { page, size }});
+  return {
+    content: res?.content ?? res?.data?.content ?? [],
+    totalPages: res?.totalPages ?? res?.data?.totalPages ?? 1
+  } as { content: LedgerRow[]; totalPages: number };
+}
+
+// 聚合：refType + refId → 单据
+function groupDocs(rows: LedgerRow[], expectType: 'SO'|'GRN'){
+  const map = new Map<number, {
+    id:number; refType:string; locationIds:Set<number>;
+    amount:number; // GRN: 入库金额；SO: 出库成本（COGS）
+    items:number;  // 台账行数
+    start?:number; end?:number;
+  }>();
+  for(const r of rows){
+    if(r.refType !== expectType) continue;
+    const g = map.get(r.refId) ?? { id:r.refId, refType:r.refType, locationIds:new Set(), amount:0, items:0 };
+    const qty = Number(r.qtyChange||0);
+    const money = Math.abs(qty) * Number(r.cost||0);
+    g.amount += money;
+    g.items += 1;
+    g.locationIds.add(Number(r.locationId));
+    const t = +new Date(r.eventTime);
+    g.start = Math.min(g.start ?? t, t);
+    g.end = Math.max(g.end ?? t, t);
+    map.set(r.refId, g);
+  }
+  return Array.from(map.values()).map(d => ({
+    id: d.id,
+    locations: Array.from(d.locationIds),
+    amount: Number(d.amount.toFixed(2)),
+    items: d.items,
+    start: d.start!, end: d.end!
+  }));
+}
+
+/** 读取若干页台账并在前端聚合成订单/收货单，再前端分页 */
+export async function listDocsByLedger(expectType:'SO'|'GRN', q: DocListQuery){
+  // 拉取若干页以覆盖查询（可按需调大）
+  const MAX_PAGES = 20, PAGE_SIZE = 200;
+  const all: LedgerRow[] = [];
+  for(let p=0; p<MAX_PAGES; p++){
+    const page = await fetchLedgerPage(p, PAGE_SIZE);
+    all.push(...page.content);
+    if (p+1 >= page.totalPages) break;
+  }
+
+  // 过滤（日期/仓库）
+  const from = q.from ? new Date(q.from) : null;
+  const to = q.to ? new Date(q.to) : null;
+  const loc = q.locationId ? Number(q.locationId) : null;
+
+  const filtered = all.filter(r => {
+    const t = new Date(r.eventTime);
+    if (from && t < from) return false;
+    if (to && t > to) return false;
+    if (loc && Number(r.locationId) !== loc) return false;
+    return true;
+  });
+
+  const docs = groupDocs(filtered, expectType)
+    // 默认按时间倒序
+    .sort((a,b)=> b.end - a.end);
+
+  // 前端分页
+  const page = q.page ?? 0, size = q.size ?? 20;
+  const start = page * size, end = start + size;
+  return {
+    content: docs.slice(start, end),
+    totalElements: docs.length,
+    totalPages: Math.max(1, Math.ceil(docs.length / size)),
+    number: page, size
+  };
+}
+```
+
+> 台账分页与字段用于前端聚合单据；后续若你提供原生列表 GET，我们把此 service 改成直连即可。 
+
+---
+
+## 2) 路由
+
+在 `src/router/index.ts` 的 children 里加入：
+
+```ts
+{ path: "sales/orders", name: "sales-order-list", component: () => import("@/views/sales/OrderList.vue"), meta: { title: "销售订单" } },
+{ path: "purchase/grn", name: "purchase-grn-list", component: () => import("@/views/purchase/GrnList.vue"), meta: { title: "收货单" } },
+```
+
+---
+
+## 3) 销售订单列表页（SO List）
+
+`src/views/sales/OrderList.vue`
+
+```vue
+<template>
+  <div class="space-y-4">
+    <el-card>
+      <el-form :inline="true" class="flex flex-wrap items-end gap-3">
+        <el-form-item label="日期">
+          <el-date-picker v-model="dateRange" type="daterange" range-separator="至"
+            start-placeholder="开始" end-placeholder="结束" value-format="YYYY-MM-DD" />
+        </el-form-item>
+        <el-form-item label="仓库">
+          <el-input v-model="q.locationId" placeholder="Location ID" style="width:160px" clearable />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="reload(1)">查询</el-button>
+          <el-button @click="onReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card>
+      <el-table :data="rows" v-loading="loading" stripe>
+        <el-table-column label="订单" min-width="160">
+          <template #default="{row}">
+            <RouterLink :to="`/sales/orders/${row.id}`">SO#{{ row.id }}</RouterLink>
+          </template>
+        </el-table-column>
+        <el-table-column label="门店/仓库" width="160">
+          <template #default="{row}">L{{ row.locations.join(', L') }}</template>
+        </el-table-column>
+        <el-table-column label="时间" min-width="220">
+          <template #default="{row}">
+            {{ fmt(row.start) }} ~ {{ fmt(row.end) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="行数" prop="items" width="90" align="right" />
+        <el-table-column label="出库成本(合计)" width="160" align="right">
+          <template #default="{row}">￥{{ row.amount.toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" align="center" fixed="right">
+          <template #default="{row}">
+            <RouterLink :to="`/sales/orders/${row.id}`">详情</RouterLink>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="flex items-center justify-end mt-3">
+        <el-pagination background layout="total, sizes, prev, pager, next, jumper"
+          :total="total" v-model:page-size="q.size" v-model:current-page="page"
+          :page-sizes="[20,50,100]" @size-change="reload" @current-change="reload" />
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref } from 'vue';
+import { listDocsByLedger, type DocListQuery } from '@/services/docsList';
+
+const q = reactive<DocListQuery>({ page:0, size:20 });
+const dateRange = ref<string[]|null>(null);
+const rows = ref<any[]>([]);
+const total = ref(0);
+const page = ref(1);
+const loading = ref(false);
+
+const fmt = (t:number)=> new Date(t).toLocaleString();
+
+async function reload(toPage?: number){
+  loading.value = true;
+  try {
+    page.value = toPage ?? page.value;
+    q.page = page.value - 1;
+    if (dateRange.value?.length===2) { q.from = dateRange.value[0]; q.to = dateRange.value[1]; }
+    else { q.from = q.to = undefined; }
+    const res = await listDocsByLedger('SO', q);
+    rows.value = res.content;
+    total.value = res.totalElements;
+  } finally { loading.value = false; }
+}
+function onReset(){
+  Object.assign(q, { page:0, size:20, locationId:undefined, from:undefined, to:undefined });
+  dateRange.value = null;
+  reload(1);
+}
+reload(1);
+</script>
+```
+
+> 说明：SO 列表的“出库成本(合计)”来自台账的 `|qtyChange| * cost` 聚合（refType=SO），字段来源台账分页接口。
+
+---
+
+## 4) 收货单列表页（GRN List）
+
+`src/views/purchase/GrnList.vue`
+
+```vue
+<template>
+  <div class="space-y-4">
+    <el-card>
+      <el-form :inline="true" class="flex flex-wrap items-end gap-3">
+        <el-form-item label="日期">
+          <el-date-picker v-model="dateRange" type="daterange" range-separator="至"
+            start-placeholder="开始" end-placeholder="结束" value-format="YYYY-MM-DD" />
+        </el-form-item>
+        <el-form-item label="仓库">
+          <el-input v-model="q.locationId" placeholder="Location ID" style="width:160px" clearable />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="reload(1)">查询</el-button>
+          <el-button @click="onReset">重置</el-button>
+          <el-button type="success" @click="onExport">导出台账CSV</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card>
+      <el-table :data="rows" v-loading="loading" stripe>
+        <el-table-column label="收货单" min-width="160">
+          <template #default="{row}">
+            <RouterLink :to="`/purchase/grn/${row.id}`">GRN#{{ row.id }}</RouterLink>
+          </template>
+        </el-table-column>
+        <el-table-column label="门店/仓库" width="160">
+          <template #default="{row}">L{{ row.locations.join(', L') }}</template>
+        </el-table-column>
+        <el-table-column label="时间" min-width="220">
+          <template #default="{row}">
+            {{ fmt(row.start) }} ~ {{ fmt(row.end) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="行数" prop="items" width="90" align="right" />
+        <el-table-column label="入库金额(合计)" width="160" align="right">
+          <template #default="{row}">￥{{ row.amount.toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" align="center" fixed="right">
+          <template #default="{row}">
+            <RouterLink :to="`/purchase/grn/${row.id}`">详情</RouterLink>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="flex items-center justify-end mt-3">
+        <el-pagination background layout="total, sizes, prev, pager, next, jumper"
+          :total="total" v-model:page-size="q.size" v-model:current-page="page"
+          :page-sizes="[20,50,100]" @size-change="reload" @current-change="reload" />
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref } from 'vue';
+import { listDocsByLedger, type DocListQuery } from '@/services/docsList';
+import { exportLedgerCSV } from '@/services/ledger';
+
+const q = reactive<DocListQuery>({ page:0, size:20 });
+const dateRange = ref<string[]|null>(null);
+const rows = ref<any[]>([]);
+const total = ref(0);
+const page = ref(1);
+const loading = ref(false);
+
+const fmt = (t:number)=> new Date(t).toLocaleString();
+
+async function reload(toPage?: number){
+  loading.value = true;
+  try {
+    page.value = toPage ?? page.value;
+    q.page = page.value - 1;
+    if (dateRange.value?.length===2) { q.from = dateRange.value[0]; q.to = dateRange.value[1]; }
+    else { q.from = q.to = undefined; }
+    const res = await listDocsByLedger('GRN', q);
+    rows.value = res.content;
+    total.value = res.totalElements;
+  } finally { loading.value = false; }
+}
+function onReset(){
+  Object.assign(q, { page:0, size:20, locationId:undefined, from:undefined, to:undefined });
+  dateRange.value = null;
+  reload(1);
+}
+async function onExport(){ await exportLedgerCSV({}); } // 原生导出台账 CSV
+reload(1);
+</script>
+```
+
+> GRN 列表的“入库金额(合计)”来自台账 `|qtyChange| * cost` 聚合（refType=GRN）；导出按钮调用文档里的导出台账 CSV 接口。 
+
+---
+
+## 5) 侧边栏入口（可选）
+
+把“销售”“采购”菜单链接到新页面（例如在 `Sidebar.vue`）：
+
+```vue
+<el-menu-item index="sales-order-list">销售订单</el-menu-item>
+<el-menu-item index="purchase-grn-list">收货单</el-menu-item>
+```
+
+---
+
+## 6) 后续增强（等你点头我就继续写）
+
+* **原生列表 API**：如果你后端补 `GET /api/sales/orders`、`GET /api/purchase/grn`，我将切换数据源，并补充“客户/供应商、状态、单号（soNo/grnNo）”等筛选。现在先用台账聚合能满足“列表 + 跳详情”。
+* **AR/AP 关联状态**：在 SO 行显示关联发票/应收状态；在 GRN 行显示关联应付状态（需要后端支持按 `soId/grnId` 过滤或在响应里带上这些外键）。
+* **打印/导出**：按你的“打印与导出设计”，为 SO/GRN 列表与详情增加 PDF/Excel 导出。
+* **更多筛选**：依据“可拓展筛选：按时间、编号、仓库、客户/供应商”等继续扩展查询参数。
+
+需要我**把菜单、路由守卫（按角色隐藏按钮）**一起整理一下吗？我可以立刻把 ADMIN/USER 的可见性规则按你的权限矩阵落到前端。
+
+
+
+非常好 ✅ 我们直接提速到“实用阶段”，也就是从**台账聚合列表 → 真正基于 API 的销售订单（SO）与收货单（GRN）模块**，并同时把**角色权限与导出打印框架**接上。下面是具体推进计划与第一批实现内容：
+
+---
+
+## 🚀 本轮开发目标（高优先级）
+
+| 模块          | 目标                        | 接口                                                    |
+| ----------- | ------------------------- | ----------------------------------------------------- |
+| 🧾 销售订单（SO） | 用真实 API 加载列表和详情，支持分页、状态筛选 | `GET /api/sales/orders`, `GET /api/sales/orders/{id}` |
+| 📦 收货单（GRN） | 同上                        | `GET /api/purchase/grn`, `GET /api/purchase/grn/{id}` |
+| 🔐 权限控制     | 按角色动态隐藏菜单和操作按钮            | JWT `roles`                                           |
+| 📄 打印与导出框架  | 所有详情页支持“导出PDF/Excel”按钮    | 前端封装 `/reports/export`                                |
+| 🧰 通用组件     | 列表分页、查询表单、详情卡片、操作区组件      | Vue + Element Plus                                    |
+
+---
+
+## 🧩 第 1 步：销售订单模块对接
+
+我们将：
+
+1. 创建 `src/services/salesOrder.ts`
+2. 替换掉原 `listDocsByLedger('SO')` 聚合逻辑
+3. 增加状态筛选与分页
+
+### 📁 `src/services/salesOrder.ts`
+
+```ts
+import http from '@/api/http'
+
+export interface SalesOrder {
+  id: number
+  soNo: string
+  customerName: string
+  locationName: string
+  status: string
+  createdAt: string
+  totalAmount: number
+  taxAmount: number
+}
+
+export async function fetchSalesOrders(params: {
+  page?: number
+  size?: number
+  status?: string
+  keyword?: string
+}) {
+  const res = await http.get('/sales/orders', { params })
+  return res.data
+}
+
+export async function fetchSalesOrderDetail(id: number) {
+  const res = await http.get(`/sales/orders/${id}`)
+  return res.data
+}
+```
+
+---
+
+### 📄 列表页（`src/views/sales/OrderList.vue`）
+
+替换数据源为真实接口：
+
+```vue
+<script setup lang="ts">
+import { ref, reactive, onMounted } from 'vue'
+import { fetchSalesOrders } from '@/services/salesOrder'
+
+const loading = ref(false)
+const data = ref([])
+const total = ref(0)
+const query = reactive({
+  page: 0, size: 20, status: '', keyword: ''
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await fetchSalesOrders(query)
+    data.value = res.content || []
+    total.value = res.totalElements || 0
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+</script>
+```
+
+---
+
+### 📑 详情页（`src/views/sales/OrderDetail.vue`）
+
+```vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { fetchSalesOrderDetail } from '@/services/salesOrder'
+
+const route = useRoute()
+const id = Number(route.params.id)
+const order = ref(null)
+const loading = ref(false)
+
+onMounted(async () => {
+  loading.value = true
+  const res = await fetchSalesOrderDetail(id)
+  order.value = res
+  loading.value = false
+})
+</script>
+```
+
+---
+
+## 🧩 第 2 步：收货单模块对接
+
+结构几乎一致，只需复制销售模块换接口路径 `/purchase/grn`。
+
+---
+
+## 🔐 第 3 步：前端权限控制
+
+根据 JWT 里的 `roles` 判断：
+
+```ts
+// src/stores/userStore.ts
+export const useUserStore = defineStore('user', {
+  state: () => ({
+    username: '', userId: null, roles: [] as string[]
+  }),
+  getters: {
+    isAdmin: (s) => s.roles.includes('ROLE_ADMIN')
+  }
+})
+```
+
+然后在页面或菜单中：
+
+```vue
+<el-button v-if="user.isAdmin" type="primary">新增订单</el-button>
+```
+
+---
+
+## 🖨 第 4 步：打印 / 导出框架
+
+通用封装 `src/services/exporter.ts`：
+
+```ts
+import http from '@/api/http'
+
+export async function exportExcel(url: string, filename: string) {
+  const res = await http.get(url, { responseType: 'blob' })
+  const blob = new Blob([res], { type: 'application/vnd.ms-excel' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = filename
+  a.click()
+}
+```
+
+详情页上直接用：
+
+```vue
+<el-button @click="exportExcel(`/sales/orders/${id}/export`, `SO_${id}.xlsx`)">
+  导出Excel
+</el-button>
+```
+
+---
+
+## ✅ 下一个阶段目标
+
+| 阶段     | 目标                           |
+| ------ | ---------------------------- |
+| ⏭ 阶段 2 | 完成 GRN 对接 + PDF 打印模板（发票、收货单） |
+| ⏭ 阶段 3 | 报表页（销售日报、毛利分析）               |
+| ⏭ 阶段 4 | 盘点 / 调拨 / 库存预警页面             |
+
+---
+
+是否希望我**直接帮你生成这批文件结构和代码**（service + views + 路由配置）？
+我可以把整个“销售模块对接版”一次性发出来，你只需复制到项目中即可运行。
