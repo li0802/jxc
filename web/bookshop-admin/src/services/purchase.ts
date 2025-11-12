@@ -65,8 +65,24 @@ export async function getGrnList(params: Record<string, any> = {}) {
 }
 
 export async function getGrnDetail(id: string | number) {
-  const data = await http.get(`/purchase/grns/${id}`)
-  return data
+  try {
+    const data = await http.get(`/purchase/grns/${id}`)
+    return data
+  } catch (e) {
+    const ledger: any = await http.get('/reports/ledger', { params: { page: 0, size: 200, reason: 'GRN' } })
+    const list: any[] = ledger?.content ?? []
+    const rows = list.filter((x) => String(x.refId ?? x.refNo ?? x.id) === String(id))
+    return {
+      grnNo: rows[0]?.refNo ?? id,
+      vendorName: rows[0]?.vendorName ?? rows[0]?.vendor?.name ?? '-',
+      items: rows.map((x) => ({
+        bookId: x.bookId,
+        qty: Number(x.qtyChange ?? 0),
+        unitCost: Number(x.cost ?? 0),
+      })),
+      totalCost: rows.reduce((s, r) => s + Math.abs(Number(r.qtyChange ?? 0) * Number(r.cost ?? 0)), 0),
+    }
+  }
 }
 
 export async function createGrn(payload: {

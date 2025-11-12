@@ -4,7 +4,11 @@ import com.example.bookshop.common.ApiResponse;
 import com.example.bookshop.dto.GrnCreateReq;
 import com.example.bookshop.entity.*;
 import com.example.bookshop.repository.*;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,10 +35,17 @@ public class PurchaseController {
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Map<String,Object>> createGrn(@RequestBody GrnCreateReq req){
         Instant now = Instant.now();
-        // 1) 头表（不依赖 grn.supplier_id 列）
+        // 1) 头表（兼容仅存在最小字段的数据库）
         Grn grn = new Grn();
+        grn.setPoId(req.getPoId());
+        grn.setLocationId(req.getLocationId());
+        grn.setReceivedAt(now);
         grn = grnTable.save(grn);
         long refId = grn.getId();
+        if (grn.getGrnNo()==null || grn.getGrnNo().isBlank()) {
+            grn.setGrnNo(String.valueOf(refId));
+            grnTable.save(grn);
+        }
         // 1.1) 兼容头信息：记录到 grn_receipts 表以关联供应商与收货时间
         GrnReceipt header = new GrnReceipt();
         header.setId(refId);
@@ -65,7 +76,7 @@ public class PurchaseController {
         }
         Map<String,Object> data = new HashMap<>();
         data.put("id", refId);
-        data.put("grnNo", String.valueOf(refId));
+        data.put("grnNo", Optional.ofNullable(grn.getGrnNo()).orElse(String.valueOf(refId)));
         return ApiResponse.ok(data);
     }
 
@@ -75,63 +86,20 @@ public class PurchaseController {
                                                           @RequestParam(defaultValue="0") int page,
                                                           @RequestParam(defaultValue="20") int size){
         List<Map<String,Object>> rows = new ArrayList<>();
-        Page<Grn> pageData = grnTable.findAll(PageRequest.of(0, 1000));
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        Page<Grn> pageData = grnTable.findAll(pageable);
         if (!pageData.isEmpty()){
             for (Grn g : pageData){
-                Map<String,Object> m = new HashMap<>();
-                m.put("id", g.getId());
-                m.put("grnNo", String.valueOf(g.getId()));
-                Instant received = ledgerRepo.findByReasonAndRefId("GRN", g.getId()).stream()
-                        .map(StockLedger::getEventTime).min(Instant::compareTo).orElse(null);
-                m.put("receivedTime", received);
-                // 供应商信息通过 grn_receipts 关联
-                var header = grnRepo.findById(g.getId()).orElse(null);
-                if (header!=null && header.getSupplierId()!=null) {
-                    Supplier s = supplierRepo.findById(header.getSupplierId()).orElse(null);
-                    if (s!=null) {
-                        m.put("vendorName", s.getName());
-                        m.put("vendorContact", s.getContact());
-                        m.put("vendorPhone", s.getPhone());
-                        m.put("vendorEmail", s.getEmail());
-                        m.put("vendorTaxNo", s.getTaxNo());
-                        m.put("vendorAddress", s.getAddress());
-                        m.put("vendorPaymentTerms", s.getPaymentTerms());
-                        m.put("vendorActive", s.getActive());
-                    }
-                } else {
-                    m.put("vendorName", null);
-                }
-                double total = grnItemRepo.findByGrnId(g.getId()).stream()
-                        .mapToDouble(it -> Math.abs(Optional.ofNullable(it.getQty()).orElse(0.0)
-                                * Optional.ofNullable(it.getUnitCost()).orElse(0.0))).sum();
-                m.put("totalCost", total);
-                rows.add(m);
+                rows.add(buildGrnRow(g));
             }
         } else {
-            // fallback: use ledger grouping when formal grn table empty
+            // fallback: use ledger grouping when formal grn表缺失
             List<StockLedger> all = ledgerRepo.findAll();
             Map<Long, List<StockLedger>> grouped = all.stream()
                     .filter(r -> "GRN".equals(r.getReason()))
                     .collect(Collectors.groupingBy(StockLedger::getRefId));
             for (var e : grouped.entrySet()){
-                Long ref = e.getKey();
-                var list = e.getValue();
-                double total = list.stream().filter(r->Optional.ofNullable(r.getQtyChange()).orElse(0.0)>0)
-                        .mapToDouble(r -> Math.abs(r.getQtyChange()*Optional.ofNullable(r.getCost()).orElse(0.0))).sum();
-                Instant received = list.stream().map(StockLedger::getEventTime).min(Instant::compareTo).orElse(Instant.now());
-                Map<String,Object> m = new HashMap<>();
-                m.put("id", ref);
-                m.put("grnNo", String.valueOf(ref));
-                m.put("receivedTime", received);
-                String vendorName = null;
-                var header = grnRepo.findById(ref).orElse(null);
-                if (header!=null && header.getSupplierId()!=null) {
-                    Supplier s = supplierRepo.findById(header.getSupplierId()).orElse(null);
-                    if (s!=null) vendorName = s.getName();
-                }
-                m.put("vendorName", vendorName);
-                m.put("totalCost", total);
-                rows.add(m);
+                rows.add(buildLedgerFallbackRow(e.getKey(), e.getValue()));
             }
         }
         if (keyword!=null && !keyword.isBlank()){
@@ -152,49 +120,99 @@ public class PurchaseController {
         Map<String,Object> data = new HashMap<>();
         var headerRow = grnTable.findById(id).orElse(null);
         if (headerRow!=null){
-            data.put("grnNo", String.valueOf(headerRow.getId()));
-            // 供应商通过 grn_receipts 获取
-            grnRepo.findById(id).ifPresent(h -> {
-                if (h.getSupplierId()!=null){
-                    supplierRepo.findById(h.getSupplierId()).ifPresent(s -> {
-                        data.put("vendorName", s.getName());
-                        data.put("vendorContact", s.getContact());
-                        data.put("vendorPhone", s.getPhone());
-                        data.put("vendorEmail", s.getEmail());
-                        data.put("vendorTaxNo", s.getTaxNo());
-                        data.put("vendorAddress", s.getAddress());
-                        data.put("vendorPaymentTerms", s.getPaymentTerms());
-                        data.put("vendorActive", s.getActive());
-                    });
-                }
-            });
+            data.put("id", headerRow.getId());
+            data.put("grnNo", Optional.ofNullable(headerRow.getGrnNo()).orElse(String.valueOf(headerRow.getId())));
+            data.put("poId", headerRow.getPoId());
+            data.put("locationId", headerRow.getLocationId());
+            data.put("receivedTime", headerRow.getReceivedAt());
+            enrichVendorInfo(data, id);
             List<Map<String,Object>> items = new ArrayList<>();
+            double total = 0;
             for (GrnItem it : grnItemRepo.findByGrnId(headerRow.getId())){
                 Map<String,Object> m = new HashMap<>();
                 m.put("bookId", it.getBookId());
                 m.put("qty", Optional.ofNullable(it.getQty()).orElse(0.0));
-                m.put("unitCost", Optional.ofNullable(it.getUnitCost()).orElse(0.0));
+                double unitCost = Optional.ofNullable(it.getUnitCost()).orElse(0.0);
+                m.put("unitCost", unitCost);
                 if (it.getBookId()!=null){
                     bookRepo.findById(it.getBookId()).ifPresent(b -> m.put("title", b.getTitle()));
                 }
+                total += Optional.ofNullable(it.getQty()).orElse(0.0) * unitCost;
                 items.add(m);
             }
             data.put("items", items);
+            data.put("totalCost", total);
             return ApiResponse.ok(data);
         }
         // fallback to ledger-based detail
         data.put("grnNo", String.valueOf(id));
+        enrichVendorInfo(data, id);
         List<Map<String,Object>> items = new ArrayList<>();
+        double total = 0;
         for (var r : ledgerRepo.findAll()){
             if ("GRN".equals(r.getReason()) && Objects.equals(r.getRefId(), id)){
                 Map<String,Object> it = new HashMap<>();
                 it.put("bookId", r.getBookId());
-                it.put("qty", Optional.ofNullable(r.getQtyChange()).orElse(0.0));
-                it.put("unitCost", Optional.ofNullable(r.getCost()).orElse(0.0));
+                double qty = Optional.ofNullable(r.getQtyChange()).orElse(0.0);
+                double unitCost = Optional.ofNullable(r.getCost()).orElse(0.0);
+                it.put("qty", qty);
+                it.put("unitCost", unitCost);
+                total += qty * unitCost;
                 items.add(it);
             }
         }
         data.put("items", items);
+        data.put("totalCost", total);
         return ApiResponse.ok(data);
+    }
+
+    private Map<String,Object> buildGrnRow(Grn g){
+        Map<String,Object> m = new HashMap<>();
+        m.put("id", g.getId());
+        m.put("grnNo", Optional.ofNullable(g.getGrnNo()).orElse(String.valueOf(g.getId())));
+        m.put("poId", g.getPoId());
+        m.put("locationId", g.getLocationId());
+        m.put("receivedTime", Optional.ofNullable(g.getReceivedAt()).orElseGet(() ->
+                ledgerRepo.findByReasonAndRefId("GRN", g.getId()).stream()
+                        .map(StockLedger::getEventTime).min(Instant::compareTo).orElse(null)));
+        enrichVendorInfo(m, g.getId());
+        double total = grnItemRepo.findByGrnId(g.getId()).stream()
+                .mapToDouble(it -> Math.abs(Optional.ofNullable(it.getQty()).orElse(0.0)
+                        * Optional.ofNullable(it.getUnitCost()).orElse(0.0))).sum();
+        m.put("totalCost", total);
+        m.putIfAbsent("vendorName", "-");
+        return m;
+    }
+
+    private Map<String,Object> buildLedgerFallbackRow(Long ref, List<StockLedger> list){
+        Map<String,Object> m = new HashMap<>();
+        m.put("id", ref);
+        m.put("grnNo", String.valueOf(ref));
+        m.put("receivedTime", list.stream().map(StockLedger::getEventTime).min(Instant::compareTo).orElse(null));
+        enrichVendorInfo(m, ref);
+        double total = list.stream().filter(r->Optional.ofNullable(r.getQtyChange()).orElse(0.0)>0)
+                .mapToDouble(r -> Math.abs(r.getQtyChange()*Optional.ofNullable(r.getCost()).orElse(0.0))).sum();
+        m.put("totalCost", total);
+        m.putIfAbsent("vendorName", "-");
+        return m;
+    }
+
+    private void enrichVendorInfo(Map<String,Object> target, Long refId){
+        grnRepo.findById(refId).ifPresent(h -> {
+            if (h.getSupplierId()!=null){
+                supplierRepo.findById(h.getSupplierId()).ifPresent(s -> {
+                    target.put("vendorId", s.getId());
+                    target.put("vendorName", s.getName());
+                    target.put("vendorContact", s.getContact());
+                    target.put("vendorPhone", s.getPhone());
+                    target.put("vendorEmail", s.getEmail());
+                    target.put("vendorTaxNo", s.getTaxNo());
+                    target.put("vendorAddress", s.getAddress());
+                    target.put("vendorPaymentTerms", s.getPaymentTerms());
+                    target.put("vendorActive", s.getActive());
+                });
+            }
+        });
+        target.putIfAbsent("vendorName", "-");
     }
 }

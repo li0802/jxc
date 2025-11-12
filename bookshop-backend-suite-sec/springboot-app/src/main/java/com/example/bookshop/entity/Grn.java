@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.Instant;
+
 @Getter
 @Setter
 @Entity
@@ -13,5 +15,15 @@ public class Grn {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // 注意：不同数据库中供应商可能不在 grn 表内，此处不映射 supplierId，避免查询列不存在
+    @Column(name = "grn_no")
+    private String grnNo;
+
+    @Column(name = "po_id")
+    private Long poId;
+
+    @Column(name = "location_id")
+    private Long locationId;
+
+    @Column(name = "received_at")
+    private Instant receivedAt;
 }

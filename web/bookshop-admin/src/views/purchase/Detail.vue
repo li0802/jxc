@@ -4,6 +4,8 @@
     <el-card class="mb-4" style="margin-top:12px;">
       <div>GRN 编号：{{ grn.grnNo }}</div>
       <div>供应商：{{ grn.vendorName || '-' }}</div>
+      <div v-if="grn.vendorContact">联系人：{{ grn.vendorContact }}</div>
+      <div v-if="grn.vendorPhone">电话：{{ grn.vendorPhone }}</div>
       <div>收货时间：{{ grn.receivedTime ? formatDate(grn.receivedTime) : '-' }}</div>
       <div>入库总数量：<b class="number-font">{{ sums.totalQty }}</b></div>
       <div>总成本：<b class="number-font">{{ formatCNY(grn.totalCost) }}</b></div>
@@ -43,6 +45,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import http from '@/api/http'
+import { getGrnDetail } from '@/services/purchase'
 import { formatCNY, formatDate } from '@/utils/format'
 
 const route = useRoute()
@@ -56,18 +59,25 @@ const byBook = ref<Array<{ bookId: any; qty: number; amount: number }>>([])
 onMounted(async () => {
   loading.value = true
   try {
+    const detail = await getGrnDetail(id as string)
+    if (detail) {
+      Object.assign(grn.value, detail)
+    }
     const data: any = await http.get('/reports/ledger', { params: { page: 0, size: 200, reason: 'GRN' } })
     const list: any[] = data?.content ?? []
     const rows = list.filter((x) => String(x.refId ?? x.refNo ?? x.id) === String(id))
     items.value = rows
-    const total = rows.reduce((s, r) => s + Math.abs(Number(r.qtyChange ?? 0) * Number(r.cost ?? 0)), 0)
-    grn.value.totalCost = total
-    grn.value.grnNo = rows[0]?.refNo ?? String(id)
-    grn.value.vendorName = rows[0]?.vendorName ?? rows[0]?.vendor?.name ?? rows[0]?.supplierName ?? rows[0]?.partnerName ?? '-'
-    grn.value.receivedTime = rows.reduce((t, r) => {
-      const ts = new Date(r.eventTime).getTime();
-      return t === null || ts < t ? ts : t
-    }, null as any)
+    if (!grn.value.totalCost) {
+      grn.value.totalCost = rows.reduce((s, r) => s + Math.abs(Number(r.qtyChange ?? 0) * Number(r.cost ?? 0)), 0)
+    }
+    if (!grn.value.grnNo) grn.value.grnNo = rows[0]?.refNo ?? String(id)
+    if (!grn.value.vendorName) grn.value.vendorName = rows[0]?.vendorName ?? rows[0]?.vendor?.name ?? rows[0]?.supplierName ?? rows[0]?.partnerName ?? '-'
+    if (!grn.value.receivedTime) {
+      grn.value.receivedTime = rows.reduce((t, r) => {
+        const ts = new Date(r.eventTime).getTime();
+        return t === null || ts < t ? ts : t
+      }, null as any)
+    }
 
     const totalQty = rows.reduce((s, r) => s + (Number(r.qtyChange ?? 0) > 0 ? Number(r.qtyChange) : 0), 0)
     sums.value.totalQty = totalQty

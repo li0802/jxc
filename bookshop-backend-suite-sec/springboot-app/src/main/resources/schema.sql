@@ -20,3 +20,86 @@ CREATE TABLE IF NOT EXISTS grn_receipts (
   supplier_id BIGINT,
   received_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS suppliers (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(128) NOT NULL,
+  contact VARCHAR(128),
+  phone VARCHAR(32),
+  email VARCHAR(128),
+  tax_no VARCHAR(64),
+  address VARCHAR(255),
+  payment_terms VARCHAR(64),
+  is_active TINYINT(1) DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(128) NOT NULL,
+  phone VARCHAR(32),
+  email VARCHAR(128),
+  level VARCHAR(32),
+  points INT,
+  is_active TINYINT(1) DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS books (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  isbn13 VARCHAR(13),
+  internal_sku VARCHAR(32),
+  title VARCHAR(256) NOT NULL,
+  author VARCHAR(128),
+  publisher VARCHAR(128),
+  list_price DECIMAL(12,2),
+  tax_rate DECIMAL(5,2),
+  enabled TINYINT(1),
+  category_id BIGINT
+);
+
+CREATE TABLE IF NOT EXISTS stock_ledger (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  book_id BIGINT,
+  location_id BIGINT,
+  qty_change DECIMAL(12,2),
+  cost DECIMAL(12,4),
+  reason VARCHAR(32),
+  ref_type VARCHAR(32),
+  ref_id BIGINT
+);
+
+CREATE TABLE IF NOT EXISTS grn (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  grn_no VARCHAR(32),
+  po_id BIGINT,
+  location_id BIGINT,
+  received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS grn_items (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  grn_id BIGINT,
+  book_id BIGINT,
+  qty DECIMAL(12,2),
+  unit_cost DECIMAL(12,4)
+);
+
+CREATE TABLE IF NOT EXISTS sales_orders (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  so_no VARCHAR(32),
+  customer_id BIGINT,
+  location_id BIGINT,
+  status VARCHAR(16),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS sales_order_items (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  so_id BIGINT,
+  book_id BIGINT,
+  qty DECIMAL(12,2),
+  unit_price DECIMAL(12,4),
+  discount DECIMAL(6,2),
+  tax_rate DECIMAL(5,2)
+);

@@ -21,7 +21,9 @@
     <el-table :data="rows" v-loading="loading">
       <el-table-column prop="soNo" label="订单号" width="160" />
       <el-table-column prop="customerName" label="客户" min-width="160" />
-      <el-table-column prop="status" label="状态" width="100" />
+      <el-table-column prop="status" label="状态" width="120">
+        <template #default="{ row }">{{ statusText(row.status) }}</template>
+      </el-table-column>
       <el-table-column prop="createdTime" label="创建时间" width="180">
         <template #default="{ row }">{{ formatDate(row.createdTime) }}</template>
       </el-table-column>
@@ -31,7 +33,7 @@
       <el-table-column label="操作" width="200">
         <template #default="{ row }">
           <el-button text size="small" @click="goDetail(row)">详情</el-button>
-          <el-button text size="small" v-perm="'ROLE_ADMIN'" @click="onConfirm(row)">确认</el-button>
+          <el-button text size="small" v-perm="'ROLE_ADMIN'" :disabled="row.status === 'CONFIRMED'" @click="onConfirm(row)">确认</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -49,8 +51,19 @@
 
     <el-dialog v-model="dlg" title="新建销售订单" width="720px">
       <el-form :model="form" label-width="96px">
-        <el-form-item label="客户ID">
-          <el-input v-model.number="form.customerId" placeholder="输入客户ID" />
+        <el-form-item label="客户">
+          <el-select
+            v-model="form.customerId"
+            filterable
+            remote
+            clearable
+            :remote-method="searchCustomers"
+            :loading="loadingCus"
+            placeholder="搜索客户"
+            style="width:260px;"
+          >
+            <el-option v-for="c in customerOptions" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
         </el-form-item>
         <el-form-item label="仓库ID">
           <el-input v-model.number="form.locationId" placeholder="输入仓库ID" />
@@ -83,6 +96,7 @@ import { getSalesOrders, createSalesOrder, confirmSalesOrder } from '@/services/
 import { formatCNY, formatDate } from '@/utils/format'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import BookSelect from '@/components/BookSelect.vue'
+import { getCustomers } from '@/services/customers'
 
 const q = reactive({ soNo: '', status: '', page: 0, size: 10 })
 const page = reactive({ number: 0, size: 10 })
@@ -107,7 +121,24 @@ onMounted(load)
 const dlg = ref(false)
 const saving = ref(false)
 const form = reactive<{ customerId: number | null; locationId: number | null; items: any[] }>({ customerId: null, locationId: null, items: [] })
-const openCreate = () => { dlg.value = true; form.customerId = null; form.locationId = null; form.items = [{ bookId: null, qty: 1, unitPrice: 0, discount: 0, taxRate: 0.13 }] }
+const customerOptions = ref<any[]>([])
+const loadingCus = ref(false)
+const searchCustomers = async (kw: string) => {
+  loadingCus.value = true
+  try {
+    const list = await getCustomers({ name: kw, size: 20 })
+    customerOptions.value = list || []
+  } finally {
+    loadingCus.value = false
+  }
+}
+const openCreate = () => {
+  dlg.value = true
+  form.customerId = null
+  form.locationId = null
+  form.items = [{ bookId: null, qty: 1, unitPrice: 0, discount: 0, taxRate: 0.13 }]
+  if (!customerOptions.value.length) searchCustomers('')
+}
 const addItem = () => { form.items.push({ bookId: null, qty: 1, unitPrice: 0, discount: 0, taxRate: 0.13 }) }
 const removeItem = (idx: number) => { form.items.splice(idx, 1) }
 const onBookSelected = (idx: number, b: any) => {
@@ -119,6 +150,14 @@ const onBookSelected = (idx: number, b: any) => {
 const save = async () => {
   saving.value = true
   try {
+    if (!form.customerId) {
+      ElMessage.error('请选择客户')
+      return
+    }
+    if (!form.locationId) {
+      ElMessage.error('请输入仓库ID')
+      return
+    }
     const payload = {
       customerId: Number(form.customerId),
       locationId: Number(form.locationId),
@@ -144,4 +183,11 @@ const onConfirm = async (row: any) => {
 
 const router = useRouter()
 const goDetail = (row: any) => { router.push({ name: 'sales-detail', params: { id: row.id } }) }
+
+const statusText = (status: string) => {
+  if (!status) return '草稿'
+  if (status === 'CONFIRMED') return '已确认'
+  if (status === 'VOID') return '作废'
+  return '草稿'
+}
 </script>
