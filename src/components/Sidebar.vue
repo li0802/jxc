@@ -1,0 +1,87 @@
+<template>
+  <el-menu
+    class="menu"
+    :default-active="$route.path"
+    router
+  >
+    <div class="logo">📚 书店进销存</div>
+    <el-menu-item index="/dashboard">
+      <el-icon><Grid /></el-icon>
+      <span>仪表盘</span>
+    </el-menu-item>
+
+    <el-sub-menu index="purchase">
+      <template #title>
+        <el-icon><ShoppingCart /></el-icon>
+        <span>采购管理</span>
+      </template>
+      <el-menu-item index="/purchase/orders">采购订单</el-menu-item>
+      <el-menu-item index="/purchase/suppliers">供应商</el-menu-item>
+    </el-sub-menu>
+
+    <el-sub-menu index="sales">
+      <template #title>
+        <el-icon><Tickets /></el-icon>
+        <span>销售管理</span>
+      </template>
+      <el-menu-item index="/sales/orders">销售订单</el-menu-item>
+    </el-sub-menu>
+
+    <el-menu-item index="/inventory">
+      <el-icon><Box /></el-icon>
+      <span>库存管理</span>
+    </el-menu-item>
+
+    <el-sub-menu index="finance">
+      <template #title>
+        <el-icon><Coin /></el-icon>
+        <span>应收应付</span>
+      </template>
+      <el-menu-item index="/finance/ar">应收 AR</el-menu-item>
+      <el-menu-item index="/finance/ap">应付 AP</el-menu-item>
+    </el-sub-menu>
+
+    <el-sub-menu index="reports">
+      <template #title>
+        <el-icon><PieChart /></el-icon>
+        <span>报表中心</span>
+      </template>
+      <el-menu-item index="/reports/daily">日清</el-menu-item>
+      <el-menu-item index="/reports/monthly">月结</el-menu-item>
+      <el-menu-item index="/reports/pivot">库存透视</el-menu-item>
+      <el-menu-item index="/analytics">数据分析</el-menu-item>
+    </el-sub-menu>
+
+    <el-menu-item index="/books">
+      <el-icon><Notebook /></el-icon>
+      <span>图书主数据</span>
+    </el-menu-item>
+
+    <el-menu-item v-if="role === 'admin'" index="/users">
+      <el-icon><User /></el-icon>
+      <span>用户管理</span>
+    </el-menu-item>
+  </el-menu>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { useAuthStore } from '@/store/auth'
+import { Grid, ShoppingCart, Tickets, Box, Coin, PieChart, Notebook, User } from '@element-plus/icons-vue'
+
+const auth = useAuthStore()
+auth.restore()
+const role = computed(() => auth.role)
+</script>
+
+<style scoped>
+.menu{
+  height:100%;
+  border:none;
+}
+.logo{
+  padding:16px 16px 8px;
+  font-weight:800;
+  font-size:18px;
+}
+</style>

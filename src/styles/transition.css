@@ -1,0 +1,14 @@
+.page-fade-enter-active,.page-fade-leave-active{
+  transition:opacity .28s ease,transform .28s ease;
+}
+.page-fade-enter-from,.page-fade-leave-to{
+  opacity:0;
+  transform:translateY(6px);
+}
+.item-fade-enter-active{
+  transition:opacity .25s ease,transform .25s ease;
+}
+.item-fade-enter-from{
+  opacity:0;
+  transform:translateY(4px);
+}
