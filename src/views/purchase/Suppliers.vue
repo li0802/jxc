@@ -52,7 +52,6 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import axios from '@/utils/request'
-import { saveAs } from 'file-saver'
 
 const list = ref([])
 const showForm = ref(false)
@@ -104,7 +103,30 @@ const onImport = async (file) => {
 }
 
 const exportCsv = async () => {
-  const res = await axios.get('/import-export/suppliers/export', { responseType:'blob' })
-  saveAs(res.data, 'suppliers.csv')
+  // 和销售订单导出一样，前端生成 UTF-8 BOM CSV，避免乱码
+  const rows = list.value || []
+  if (!rows.length) return
+  const header = ['ID', '名称', '地址', '电话']
+  const lines = [header.join(',')]
+  rows.forEach((r) => {
+    const line = [
+      r.id,
+      r.name,
+      r.address,
+      r.phone
+    ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+      .join(',')
+    lines.push(line)
+  })
+  const csvContent = '\uFEFF' + lines.join('\n')
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `suppliers-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.URL.revokeObjectURL(url)
 }
 </script>

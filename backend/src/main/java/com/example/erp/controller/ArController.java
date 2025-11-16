@@ -45,7 +45,12 @@ public class ArController {
             }
             return cb.and(ps.toArray(new jakarta.persistence.criteria.Predicate[0]));
         };
-        return repo.findAll(spec, pageable);
+        // 默认按日期倒序
+        org.springframework.data.domain.Sort sort = pageable.getSort().isSorted()
+                ? pageable.getSort()
+                : org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt");
+        Pageable sorted = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        return repo.findAll(spec, sorted);
     }
 
     @PostMapping("/{id}/pay")

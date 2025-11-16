@@ -210,14 +210,28 @@
                   </template>
                 </template>
               </el-table-column>
-              <el-table-column label="数量" width="120">
+              <el-table-column label="数量" width="130">
                 <template #default="{ row }">
-                  <el-input-number v-model="row.qty" :min="1" @change="recalcTotal" />
+                  <el-input-number
+                    v-model="row.qty"
+                    :min="1"
+                    controls-position="right"
+                    style="width:130px;"
+                    @change="recalcTotal"
+                  />
                 </template>
               </el-table-column>
-              <el-table-column label="单价" width="140">
+              <el-table-column label="单价" width="150">
                 <template #default="{ row }">
-                  <el-input-number v-model="row.price" :min="0" :precision="2" :step="1" @change="recalcTotal" />
+                  <el-input-number
+                    v-model="row.price"
+                    :min="0"
+                    :precision="2"
+                    :step="1"
+                    controls-position="right"
+                    style="width:150px;"
+                    @change="recalcTotal"
+                  />
                 </template>
               </el-table-column>
               <el-table-column label="金额" width="140">
@@ -488,18 +502,41 @@ const onImportCsv = async (file) => {
   return false // 阻止 el-upload 自动上传
 }
 
-// 导出 CSV
+// 导出 CSV（前端生成，UTF-8 BOM，和销售订单一致）
 const exportCsv = async () => {
   try {
-    const res = await axios.get('/import-export/purchase-orders/export', {
-      responseType: 'blob'
+    const { data } = await axios.get('/purchase/orders', {
+      params: { page: 0, size: 1000, keyword: kw.value || '' }
     })
-    const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' })
+    const rows = Array.isArray(data) ? data : (data.content || [])
+    if (!rows.length) {
+      ElMessage.warning('没有可导出的数据')
+      return
+    }
+    const header = ['编号', '供应商', '收货日期', '状态', '总金额']
+    const lines = [header.join(',')]
+    rows.forEach((r) => {
+      const supplierName = r.supplier?.name || r.supplierName || ''
+      const line = [
+        r.code,
+        supplierName,
+        r.receiveDate,
+        r.status,
+        Number(r.totalAmount || 0).toFixed(2)
+      ]
+        .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+        .join(',')
+      lines.push(line)
+    })
+    const csvContent = '\uFEFF' + lines.join('\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'purchase-orders.csv'
+    a.download = `purchase-orders-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
     a.click()
+    document.body.removeChild(a)
     window.URL.revokeObjectURL(url)
   } catch (e) {
     console.error(e)

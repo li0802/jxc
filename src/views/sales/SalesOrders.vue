@@ -3,24 +3,61 @@
     <h2 style="margin-top:0;margin-bottom:12px;">销售订单</h2>
     <div class="card" style="padding:12px;margin-bottom:10px;display:flex;gap:8px;align-items:center;">
       <el-button type="primary" @click="openForm()">新建订单（草稿）</el-button>
+      <el-radio-group v-model="statusFilter" size="small">
+        <el-radio-button label="全部" />
+        <el-radio-button label="草稿" />
+        <el-radio-button label="完成" />
+      </el-radio-group>
       <el-input v-model="kw" placeholder="按订单号搜索" style="max-width:260px;" />
+      <el-button type="success" plain @click="exportCsv">导出 CSV</el-button>
     </div>
-    <el-table :data="filtered" stripe class="card">
+
+    <div class="card" style="padding:0;">
+      <el-table :data="filtered" stripe>
       <el-table-column prop="code" label="订单号" width="160" />
       <el-table-column prop="status" label="状态" width="100" />
       <el-table-column prop="createdAt" label="创建时间" width="180" />
       <el-table-column prop="amount" label="金额" width="120">
-        <template #default="{ row }">￥{{ Number(row.amount||0).toFixed(2) }}</template>
+        <template #default="{ row }">￥{{ Number(row.amount || 0).toFixed(2) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="360">
+      <el-table-column label="操作" width="430">
         <template #default="{ row }">
           <el-button size="small" @click="openForm(row)">编辑</el-button>
-          <el-button size="small" type="success" :disabled="row.status==='完成'" @click="finish(row)">确认完成</el-button>
+          <el-button
+            size="small"
+            type="success"
+            :disabled="row.status === '完成'"
+            @click="finish(row)"
+          >
+            确认完成
+          </el-button>
+          <el-popconfirm
+            v-if="row.status === '草稿'"
+            title="取消该订单？"
+            @confirm="cancel(row)"
+          >
+            <template #reference>
+              <el-button size="small" type="warning">取消订单</el-button>
+            </template>
+          </el-popconfirm>
           <el-button size="small" @click="view(row)">详情</el-button>
           <el-button size="small" type="primary" @click="print(row)">打印小票</el-button>
         </template>
       </el-table-column>
-    </el-table>
+      </el-table>
+      <div style="padding:10px 16px;display:flex;justify-content:flex-end;">
+        <el-pagination
+          background
+          layout="total, sizes, prev, pager, next"
+          :total="total"
+          :page-size="pager.size"
+          :current-page="pager.page + 1"
+          :page-sizes="[10,20,50,100]"
+          @current-change="onPageChange"
+          @size-change="onSizeChange"
+        />
+      </div>
+    </div>
 
     <el-dialog v-model="showForm" title="销售订单" width="680px">
       <el-form :model="form" label-width="100px">
@@ -31,38 +68,58 @@
           <el-button @click="addLine">添加书籍</el-button>
         </el-form-item>
         <el-table :data="form.items" size="small" style="margin-bottom:8px;">
-          <el-table-column prop="bookSku" label="SKU" width="140">
+          <el-table-column prop="bookSku" label="SKU" width="180">
             <template #default="{ row }">
-              <el-select v-model="row.bookSku" filterable style="width:100%;">
-                <el-option v-for="b in books" :key="b.sku" :label="b.title+'('+b.sku+')'" :value="b.sku" />
+              <el-select
+                v-model="row.bookSku"
+                filterable
+                style="width:100%;"
+                @change="onBookChange(row)"
+              >
+                <el-option
+                  v-for="b in books"
+                  :key="b.sku"
+                  :label="b.title + '(' + b.sku + ')'"
+                  :value="b.sku"
+                />
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column prop="qty" label="数量" width="100">
+          <el-table-column prop="qty" label="数量" width="120">
             <template #default="{ row }">
-              <el-input-number v-model="row.qty" :min="1" />
+              <el-input-number
+                v-model="row.qty"
+                :min="1"
+                controls-position="right"
+                style="width:120px;"
+              />
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="单价" width="120">
+          <el-table-column prop="price" label="单价" width="140">
             <template #default="{ row }">
-              <el-input-number v-model="row.price" :min="0" />
+              <el-input-number
+                v-model="row.price"
+                :min="0"
+                controls-position="right"
+                style="width:140px;"
+              />
             </template>
           </el-table-column>
-          <el-table-column label="小计" width="120">
-            <template #default="{ row }">
-              ￥{{ (row.qty*row.price||0).toFixed(2) }}
-            </template>
-          </el-table-column>
+      <el-table-column label="小计" width="120">
+        <template #default="{ row }">
+          ￥{{ (row.qty * row.price || 0).toFixed(2) }}
+        </template>
+      </el-table-column>
           <el-table-column width="80">
             <template #default="{ $index }">
-              <el-button text type="danger" @click="form.items.splice($index,1)">删除</el-button>
+              <el-button text type="danger" @click="form.items.splice($index, 1)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
-        <div style="text-align:right;">合计：￥{{ total }}</div>
+        <div style="text-align:right;">合计：￥{{ formTotal }}</div>
       </el-form>
       <template #footer>
-        <el-button @click="showForm=false">取消</el-button>
+        <el-button @click="showForm = false">取消</el-button>
         <el-button type="primary" @click="save">保存</el-button>
       </template>
     </el-dialog>
@@ -77,10 +134,10 @@
           <el-table-column prop="qty" label="数量" width="80" />
           <el-table-column prop="price" label="单价" width="100" />
         </el-table>
-        <div style="text-align:right;margin-top:8px;">合计：￥{{ Number(current?.amount||0).toFixed(2) }}</div>
+        <div style="text-align:right;margin-top:8px;">合计：￥{{ Number(current?.amount || 0).toFixed(2) }}</div>
       </div>
       <template #footer>
-        <el-button @click="showDetail=false">关闭</el-button>
+        <el-button @click="showDetail = false">关闭</el-button>
         <el-button type="primary" @click="print(current)">打印小票</el-button>
       </template>
     </el-dialog>
@@ -91,36 +148,65 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from '@/utils/request'
+
 const router = useRouter()
 
 const list = ref([])
 const books = ref([])
 const kw = ref('')
+const statusFilter = ref('全部')
+const total = ref(0)
+const pager = reactive({ page: 0, size: 20 })
 const showForm = ref(false)
 const showDetail = ref(false)
 const form = reactive({
-  code:'',
-  status:'草稿',
-  createdAt:'',
-  items:[]
+  code: '',
+  status: '草稿',
+  createdAt: '',
+  items: [],
 })
 const current = ref(null)
 
 const load = async () => {
-  const { data } = await axios.get('/sales/orders', { params:{ page:0, size:200 } })
+  const { data } = await axios.get('/sales/orders', {
+    params: { page: pager.page, size: pager.size }
+  })
   list.value = data.content || data
-  const b = await axios.get('/books', { params:{ page:0, size:200 } })
-  books.value = (b.data.content || b.data)
+  total.value = data.totalElements || list.value.length
+  const b = await axios.get('/books', { params: { page: 0, size: 200 } })
+  const allBooks = b.data.content || b.data
+  books.value = allBooks.filter(bk => bk.enabled === true || bk.enabled === 1)
 }
 onMounted(load)
 
+const onPageChange = (p) => {
+  pager.page = p - 1
+  load()
+}
+
+const onSizeChange = (s) => {
+  pager.size = s
+  pager.page = 0
+  load()
+}
+
 const filtered = computed(() => {
   const q = kw.value.toLowerCase()
-  return list.value.filter(o => (o.code||'').toLowerCase().includes(q))
+  return [...list.value]
+    .filter((o) => {
+      const matchCode = (o.code || '').toLowerCase().includes(q)
+      const matchStatus = statusFilter.value === '全部' || o.status === statusFilter.value
+      return matchCode && matchStatus
+    })
+    .sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : 0
+      const tb = b.createdAt ? Date.parse(b.createdAt) : 0
+      return tb - ta  // 最新的在前面
+    })
 })
 
-const total = computed(() => {
-  return form.items.reduce((s,i)=>s+(i.qty*i.price||0),0).toFixed(2)
+const formTotal = computed(() => {
+  return form.items.reduce((s, i) => s + (i.qty * i.price || 0), 0).toFixed(2)
 })
 
 const openForm = (row) => {
@@ -130,38 +216,53 @@ const openForm = (row) => {
       code: row.code,
       status: row.status,
       createdAt: row.createdAt,
-      items: (row.items||[]).map(i => ({
-        bookSku:i.book?.sku,
-        qty:i.qty,
-        price:i.price
-      }))
+      items: (row.items || []).map((i) => ({
+        bookSku: i.book?.sku,
+        qty: i.qty,
+        price: i.price,
+      })),
     })
   } else {
     Object.assign(form, {
       code: 'SO' + Date.now(),
-      status:'草稿',
+      status: '草稿',
       createdAt: new Date().toISOString(),
-      items:[]
+      items: [],
     })
   }
 }
 
 const addLine = () => {
-  form.items.push({ bookSku: books.value[0]?.sku, qty:1, price:0 })
+  const first = books.value[0]
+  form.items.push({
+    bookSku: first?.sku,
+    qty: 1,
+    price: first ? Number(first.price || 0) : 0,
+  })
 }
+
+const onBookChange = (row) => {
+  const b = books.value.find((bk) => bk.sku === row.bookSku)
+  if (b) {
+    row.price = Number(b.price || 0)
+  }
+}
+
+const buildItemsPayload = (items) =>
+  (items || []).map((i) => ({
+    book: { sku: i.book?.sku || i.bookSku },
+    qty: i.qty,
+    price: i.price,
+  }))
 
 const save = async () => {
   const payload = {
     code: form.code,
     status: form.status,
     createdAt: form.createdAt,
-    items: form.items.map(l => ({
-      book: { sku:l.bookSku },
-      qty:l.qty,
-      price:l.price
-    }))
+    items: buildItemsPayload(form.items),
   }
-  if (list.value.find(o => o.code === form.code)) {
+  if (list.value.find((o) => o.code === form.code)) {
     await axios.put(`/sales/orders/${form.code}`, payload)
   } else {
     await axios.post('/sales/orders', payload)
@@ -173,14 +274,15 @@ const save = async () => {
 const finish = async (row) => {
   const payload = {
     ...row,
-    status:'完成',
-    items: row.items.map(i => ({
-      book:{ sku:i.book.sku },
-      qty:i.qty,
-      price:i.price
-    }))
+    status: '完成',
+    items: buildItemsPayload(row.items),
   }
   await axios.put(`/sales/orders/${row.code}`, payload)
+  await load()
+}
+
+const cancel = async (row) => {
+  await axios.delete(`/sales/orders/${row.code}`)
   await load()
 }
 
@@ -192,5 +294,33 @@ const view = (row) => {
 const print = (row) => {
   if (!row?.code) return
   router.push(`/sales/receipt/${row.code}`)
+}
+
+const exportCsv = () => {
+  const rows = filtered.value
+  if (!rows.length) return
+  const header = ['订单号', '状态', '创建时间', '金额']
+  const lines = [header.join(',')]
+  rows.forEach((r) => {
+    const line = [
+      r.code,
+      r.status,
+      r.createdAt,
+      Number(r.amount || 0).toFixed(2),
+    ]
+      .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+      .join(',')
+    lines.push(line)
+  })
+  const csvContent = '\uFEFF' + lines.join('\n')
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `sales-orders-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
 }
 </script>

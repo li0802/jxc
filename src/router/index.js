@@ -24,6 +24,7 @@ const routes = [
       { path: 'reports/pivot', component: () => import('@/views/reports/Pivot.vue'), meta:{requiresAuth:true} },
       { path: 'books', component: () => import('@/views/Books.vue'), meta:{requiresAuth:true} },
       { path: 'users', component: () => import('@/views/Users.vue'), meta:{requiresAuth:true, role:'admin'} },
+      { path: 'change-password', component: () => import('@/views/ChangePassword.vue'), meta:{requiresAuth:true} },
       { path: 'analytics', component: () => import('@/views/Analytics.vue'), meta:{requiresAuth:true} }
     ]
   }

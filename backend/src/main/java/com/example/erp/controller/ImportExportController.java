@@ -1,6 +1,5 @@
 package com.example.erp.controller;
 
-import com.example.erp.entity.Book;
 import com.example.erp.entity.Supplier;
 import com.example.erp.entity.PurchaseOrder;
 import com.example.erp.repository.PurchaseOrderRepository;
@@ -57,8 +56,12 @@ public class ImportExportController {
     public ResponseEntity<byte[]> exportSuppliers() throws IOException {
         List<Supplier> list = supplierRepo.findAll();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        // 写入 UTF-8 BOM，避免 Excel 打开乱码
+        baos.write(0xEF);
+        baos.write(0xBB);
+        baos.write(0xBF);
         try (CSVWriter writer = new CSVWriter(new OutputStreamWriter(baos, StandardCharsets.UTF_8))) {
-            writer.writeNext(new String[]{"名称","地址","电话"});
+            writer.writeNext(new String[]{"名称", "地址", "电话"});
             for (Supplier s : list) {
                 writer.writeNext(new String[]{s.getName(), s.getAddress(), s.getPhone()});
             }
@@ -66,7 +69,7 @@ public class ImportExportController {
         byte[] data = baos.toByteArray();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=suppliers.csv")
-                .contentType(MediaType.TEXT_PLAIN)
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(data);
     }
 
@@ -75,8 +78,12 @@ public class ImportExportController {
     public ResponseEntity<byte[]> exportPurchaseOrders() throws IOException {
         List<PurchaseOrder> list = poRepo.findAll();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        // 写入 UTF-8 BOM，避免 Excel 打开乱码
+        baos.write(0xEF);
+        baos.write(0xBB);
+        baos.write(0xBF);
         try (CSVWriter writer = new CSVWriter(new OutputStreamWriter(baos, StandardCharsets.UTF_8))) {
-            writer.writeNext(new String[]{"编号","供应商","收货日期","状态","总金额"});
+            writer.writeNext(new String[]{"编号", "供应商", "收货日期", "状态", "总金额"});
             for (PurchaseOrder po : list) {
                 String supplierName = po.getSupplier() != null ? po.getSupplier().getName() : "";
                 String date = po.getReceiveDate() != null ? po.getReceiveDate().toString() : "";
@@ -87,7 +94,7 @@ public class ImportExportController {
         byte[] data = baos.toByteArray();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=purchase-orders.csv")
-                .contentType(MediaType.TEXT_PLAIN)
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(data);
     }
 
@@ -98,3 +105,4 @@ public class ImportExportController {
         return cell.getStringCellValue();
     }
 }
+

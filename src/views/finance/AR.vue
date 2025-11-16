@@ -8,7 +8,13 @@
         <el-option label="未收款" value="未收款" />
         <el-option label="已收款" value="已收款" />
       </el-select>
-      <el-date-picker v-model="dateRange" type="daterange" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" />
+      <el-date-picker
+        v-model="dateRange"
+        type="daterange"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        value-format="YYYY-MM-DD"
+      />
       <el-button type="primary" @click="onSearch">查询</el-button>
       <el-button @click="onReset">重置</el-button>
     </div>
@@ -16,13 +22,18 @@
     <div class="card" style="padding:0;">
       <el-table :data="list" stripe>
         <el-table-column prop="salesOrderCode" label="订单号" />
+        <el-table-column prop="createdAt" label="日期" width="180">
+          <template #default="{ row }">
+            {{ row.createdAt ? row.createdAt.replace('T', ' ') : '' }}
+          </template>
+        </el-table-column>
         <el-table-column prop="amount" label="金额" width="120">
-          <template #default="{ row }">￥{{ Number(row.amount||0).toFixed(2) }}</template>
+          <template #default="{ row }">￥{{ Number(row.amount || 0).toFixed(2) }}</template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="120" />
         <el-table-column label="操作" width="160">
           <template #default="{ row }">
-            <el-button size="small" type="success" :disabled="row.status==='已收款'" @click="pay(row)">收款</el-button>
+            <el-button size="small" type="success" :disabled="row.status === '已收款'" @click="pay(row)">收款</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -40,7 +51,7 @@
       </div>
     </div>
   </div>
-  </template>
+</template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
@@ -59,18 +70,42 @@ const load = async () => {
     keyword: filters.keyword || undefined,
     status: filters.status || undefined,
     from: dateRange.value?.[0] || undefined,
-    to: dateRange.value?.[1] || undefined
+    to: dateRange.value?.[1] || undefined,
   }
   const { data } = await axios.get('/finance/ar', { params })
-  list.value = data.content || []
+  const rows = data.content || []
+  rows.sort((a, b) => {
+    const ta = a.paidAt || a.createdAt
+    const tb = b.paidAt || b.createdAt
+    const da = ta ? Date.parse(ta) : 0
+    const db = tb ? Date.parse(tb) : 0
+    return db - da // 最新时间在前
+  })
+  list.value = rows
   total.value = data.totalElements || list.value.length
 }
 onMounted(load)
 
-const onSearch = () => { pager.page = 0; load() }
-const onReset = () => { filters.keyword=''; filters.status=''; dateRange.value=[]; pager.page=0; load() }
-const onPageChange = (p) => { pager.page = p - 1; load() }
-const onSizeChange = (s) => { pager.size = s; pager.page = 0; load() }
+const onSearch = () => {
+  pager.page = 0
+  load()
+}
+const onReset = () => {
+  filters.keyword = ''
+  filters.status = ''
+  dateRange.value = []
+  pager.page = 0
+  load()
+}
+const onPageChange = (p) => {
+  pager.page = p - 1
+  load()
+}
+const onSizeChange = (s) => {
+  pager.size = s
+  pager.page = 0
+  load()
+}
 
 const pay = async (row) => {
   await axios.post(`/finance/ar/${row.id}/pay`)

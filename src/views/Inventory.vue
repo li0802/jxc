@@ -4,7 +4,9 @@
     <div class="card" style="padding:12px;margin-bottom:10px;display:flex;gap:8px;align-items:center;">
       <el-input v-model="kw" placeholder="书名 / ISBN / SKU" style="max-width:260px;" />
     </div>
-    <el-table :data="filtered" stripe class="card">
+
+    <div class="card" style="padding:0;">
+    <el-table :data="filtered" stripe>
       <el-table-column prop="isbn" label="ISBN13" width="160" />
       <el-table-column prop="sku" label="SKU" width="140" />
       <el-table-column prop="title" label="书名" />
@@ -23,6 +25,19 @@
         </template>
       </el-table-column>
     </el-table>
+      <div style="padding:10px 16px;display:flex;justify-content:flex-end;">
+        <el-pagination
+          background
+          layout="total, sizes, prev, pager, next"
+          :total="total"
+          :page-size="pager.size"
+          :current-page="pager.page + 1"
+          :page-sizes="[10,20,50,100]"
+          @current-change="onPageChange"
+          @size-change="onSizeChange"
+        />
+      </div>
+    </div>
 
     <el-dialog v-model="showAdjust" :title="adjustType==='in' ? '入库' : '出库'">
       <div>图书：{{ current?.title }}（SKU：{{ current?.sku }}）</div>
@@ -39,11 +54,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import axios from '@/utils/request'
 
 const list = ref([])
+const total = ref(0)
+const pager = reactive({ page: 0, size: 20 })
 const kw = ref('')
 const showAdjust = ref(false)
 const adjustQty = ref(1)
@@ -51,8 +68,11 @@ const adjustType = ref('in') // in/out
 const current = ref(null)
 
 const load = async () => {
-  const { data } = await axios.get('/books', { params:{ page:0, size:200 } })
+  const { data } = await axios.get('/books', {
+    params:{ page: pager.page, size: pager.size }
+  })
   list.value = data.content || data
+  total.value = data.totalElements || list.value.length
 }
 onMounted(load)
 
@@ -60,6 +80,17 @@ const filtered = computed(() => {
   const q = kw.value.toLowerCase()
   return list.value.filter(b => (b.title+b.isbn+b.sku).toLowerCase().includes(q))
 })
+
+const onPageChange = (p) => {
+  pager.page = p - 1
+  load()
+}
+
+const onSizeChange = (s) => {
+  pager.size = s
+  pager.page = 0
+  load()
+}
 
 const openAdjust = (row, type) => {
   current.value = JSON.parse(JSON.stringify(row))
