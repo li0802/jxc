@@ -2,7 +2,7 @@
   <div class="layout">
     <div
       :class="[
-        'sidebar-wrapper transition-all duration-500',
+        'sidebar-wrapper transition-all duration-300',
         { collapsed }
       ]"
     >
