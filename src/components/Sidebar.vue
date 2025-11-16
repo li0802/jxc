@@ -3,8 +3,13 @@
     class="menu"
     :default-active="$route.path"
     router
+    :collapse="collapsed"
   >
-    <div class="logo">📚 书店进销存</div>
+    <div class="logo">
+      📚
+      <span v-if="!collapsed">书店进销存</span>
+    </div>
+
     <el-menu-item index="/dashboard">
       <el-icon><Grid /></el-icon>
       <span>仪表盘</span>
@@ -69,9 +74,17 @@ import { computed } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { Grid, ShoppingCart, Tickets, Box, Coin, PieChart, Notebook, User } from '@element-plus/icons-vue'
 
+const props = defineProps({
+  collapsed: {
+    type: Boolean,
+    default: false,
+  },
+})
+
 const auth = useAuthStore()
 auth.restore()
 const role = computed(() => auth.role)
+const collapsed = computed(() => props.collapsed)
 </script>
 
 <style scoped>
@@ -83,5 +96,11 @@ const role = computed(() => auth.role)
   padding:16px 16px 8px;
   font-weight:800;
   font-size:18px;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+}
+.logo span{
+  margin-left:4px;
 }
 </style>

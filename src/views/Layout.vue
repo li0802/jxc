@@ -1,8 +1,18 @@
 <template>
   <div class="layout">
-    <Sidebar class="sidebar" />
+    <div
+      :class="[
+        'sidebar-wrapper transition-all duration-500',
+        { collapsed }
+      ]"
+    >
+      <Sidebar :collapsed="collapsed" />
+    </div>
     <div class="main">
-      <Topbar />
+      <Topbar
+        @toggle-sidebar="toggleSidebar"
+        @refresh="refreshPage"
+      />
       <div class="page-wrap">
         <div class="page-card card">
           <router-view v-slot="{ Component }">
@@ -17,20 +27,37 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Sidebar from '@/components/Sidebar.vue'
 import Topbar from '@/components/Topbar.vue'
+
+const collapsed = ref(false)
+const router = useRouter()
+
+const toggleSidebar = () => {
+  collapsed.value = !collapsed.value
+}
+
+const refreshPage = () => {
+  router.go(0)
+}
 </script>
 
 <style scoped>
 .layout{
-  position:fixed;   /* 关键：固定在视口，不随 body 滚动 */
-  inset:0;          /* 等价于 top/right/bottom/left = 0 */
+  position:fixed;
+  inset:0;
   display:flex;
 }
-.sidebar{
+.sidebar-wrapper{
   width:236px;
   border-right:1px solid var(--line);
   background:var(--panel);
+  transition:width 0.3s ease;
+}
+.sidebar-wrapper.collapsed{
+  width:64px;
 }
 .main{
   flex:1;

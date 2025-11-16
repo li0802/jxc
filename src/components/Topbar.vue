@@ -1,16 +1,28 @@
 <template>
   <div class="topbar">
-    <el-input
-      v-model="keyword"
-      placeholder="搜索（占位）"
-      :prefix-icon="Search"
-      style="max-width:360px"
-    />
+    <el-button
+      class="icon-btn"
+      circle
+      text
+      @click="onToggleSidebar"
+    >
+      <el-icon><Menu /></el-icon>
+    </el-button>
+
+    <el-button
+      class="icon-btn"
+      circle
+      text
+      @click="onRefresh"
+    >
+      <el-icon><Refresh /></el-icon>
+    </el-button>
+
     <div class="spacer" />
-    <el-switch v-model="dark" active-text="深色" @change="toggleDark" />
+
     <el-dropdown>
       <span class="el-dropdown-link">
-        {{ auth.user?.name || '未登录' }} ({{ auth.role || '-' }})
+        {{ (auth.user && auth.user.name) || '未登录' }} ({{ auth.role || '-' }})
         <el-icon class="el-icon--right"><ArrowDown /></el-icon>
       </span>
       <template #dropdown>
@@ -23,26 +35,25 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
 import { useAuthStore } from '@/store/auth'
-import { Search, ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Menu, Refresh } from '@element-plus/icons-vue'
+
+const emit = defineEmits(['toggle-sidebar', 'refresh'])
 
 const auth = useAuthStore()
 auth.restore()
-const keyword = ref('')
-const dark = ref(false)
 
-const toggleDark = () => {
-  document.documentElement.classList.toggle('dark', dark.value)
+const onToggleSidebar = () => {
+  emit('toggle-sidebar')
+}
+
+const onRefresh = () => {
+  emit('refresh')
 }
 
 const logout = () => {
   auth.logout()
 }
-
-onMounted(() => {
-  dark.value = document.documentElement.classList.contains('dark')
-})
 </script>
 
 <style scoped>
@@ -55,5 +66,8 @@ onMounted(() => {
 }
 .spacer{
   flex:1;
+}
+.icon-btn :deep(.el-icon){
+  font-size:18px;
 }
 </style>
