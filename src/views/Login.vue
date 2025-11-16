@@ -12,6 +12,17 @@
         <el-form-item>
           <el-button type="primary" style="width:100%;" @click="onSubmit">登录</el-button>
         </el-form-item>
+        <el-alert
+          v-if="errorMsg"
+          type="error"
+          :closable="false"
+          show-icon
+          style="margin-bottom:8px;"
+        >
+          <template #title>
+            {{ errorMsg }}
+          </template>
+        </el-alert>
         <el-alert type="info" :closable="false" show-icon>
           <template #title>
             管理员：admin / admin，员工：staff / 123456
@@ -23,7 +34,7 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 
@@ -33,11 +44,15 @@ const form = reactive({
   username: 'admin',
   password: 'admin'
 })
+const errorMsg = ref('')
 
 const onSubmit = async () => {
+  errorMsg.value = ''
   const ok = await auth.login(form)
   if (ok) {
     router.push('/dashboard')
+  } else {
+    errorMsg.value = '账号或密码错误'
   }
 }
 </script>

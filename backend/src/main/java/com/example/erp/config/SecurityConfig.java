@@ -36,13 +36,20 @@ public class SecurityConfig {
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
             .authorizeHttpRequests(auth -> auth
-                // login + swagger
+                // 登录 / 注册 + swagger 文档放行
                 .requestMatchers(
-                        "/api/auth/**",
+                        "/api/auth/login",
+                        "/api/auth/register",
                         "/swagger-ui.html",
                         "/swagger-ui/**",
                         "/v3/api-docs/**"
                 ).permitAll()
+
+                // 修改密码、查询用户需要登录
+                .requestMatchers("/api/auth/change-password")
+                    .hasAnyRole("ADMIN", "STAFF")
+                .requestMatchers("/api/auth/users")
+                    .hasRole("ADMIN")
 
                 // 预检请求放行（CORS）
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

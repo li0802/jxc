@@ -53,7 +53,7 @@ export const useAuthStore = defineStore('auth', {
 
         return true
       } catch (e) {
-        ElMessage.error(e.response?.data?.message || '登录失败')
+        // 具体错误提示由 axios 拦截器和登录页处理
         return false
       }
     },
