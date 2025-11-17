@@ -4,6 +4,7 @@ import com.example.erp.entity.SalesOrder;
 import com.example.erp.service.SalesOrderService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -36,6 +37,12 @@ public class SalesOrderController {
     public SalesOrder update(@PathVariable String code, @RequestBody SalesOrder order){
         order.setCode(code);
         return service.createOrUpdate(order);
+    }
+
+    @PostMapping("/{code}/refund")
+    public SalesOrder refund(@PathVariable String code, Authentication authentication){
+        String username = authentication != null ? authentication.getName() : null;
+        return service.refund(code, username);
     }
 
     @DeleteMapping("/{code}")

@@ -30,6 +30,56 @@ CREATE TABLE IF NOT EXISTS books (
   UNIQUE KEY uk_books_isbn (isbn)
 );
 
+-- 盘点主表：按门店整体盘点，不区分仓库
+CREATE TABLE IF NOT EXISTS stock_counts (
+  code VARCHAR(50) PRIMARY KEY,                 -- 盘点单号，如 ST202511170001
+  created_by VARCHAR(64),                       -- 创建人用户名
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  status VARCHAR(20) DEFAULT 'COUNTING',        -- DRAFT/COUNTING/PENDING_CONFIRM/FINISHED
+  note VARCHAR(255),
+  total_items INT DEFAULT 0,                    -- 本次盘点的品种数
+  total_diff_qty INT DEFAULT 0,                 -- 总差异数量（盈为正、亏为负）
+  total_diff_amount DECIMAL(12,2) DEFAULT 0     -- 按书价估算的差异金额
+);
+
+-- 盘点明细表：每本书在本次盘点中的记录
+CREATE TABLE IF NOT EXISTS stock_count_items (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  count_code VARCHAR(50) NOT NULL,              -- 对应 stock_counts.code
+  book_id BIGINT NOT NULL,                      -- 被盘点的书
+  snapshot_qty INT NOT NULL DEFAULT 0,          -- 盘点开始时系统库存快照
+  counted_qty INT NOT NULL DEFAULT 0,           -- 实盘数量
+  diff_qty INT NOT NULL DEFAULT 0,              -- counted_qty - snapshot_qty
+  snapshot_price DECIMAL(10,2),                 -- 盘点时单价
+  diff_amount DECIMAL(12,2) DEFAULT 0,          -- diff_qty * snapshot_price
+  note VARCHAR(255),
+  CONSTRAINT fk_sci_count
+    FOREIGN KEY (count_code) REFERENCES stock_counts(code)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_sci_book
+    FOREIGN KEY (book_id) REFERENCES books(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  INDEX idx_sci_count (count_code),
+  INDEX idx_sci_book (book_id)
+);
+
+-- 库存调整流水：记录盘点等带来的库存增减，便于审计
+CREATE TABLE IF NOT EXISTS stock_adjustments (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  book_id BIGINT NOT NULL,
+  change_qty INT NOT NULL,                      -- 正数=增加库存，负数=减少库存
+  reason VARCHAR(50) NOT NULL,                  -- 比如 'STOCK_COUNT'
+  ref_code VARCHAR(50),                         -- 关联单号，如 stock_counts.code
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  created_by VARCHAR(64),
+  note VARCHAR(255),
+  CONSTRAINT fk_sa_book
+    FOREIGN KEY (book_id) REFERENCES books(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  INDEX idx_sa_book (book_id),
+  INDEX idx_sa_ref (ref_code)
+);
+
 -- 供应商-图书 目录绑定表
 CREATE TABLE IF NOT EXISTS supplier_books (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,

@@ -15,14 +15,17 @@ public class SalesOrderService {
 
     private final SalesOrderRepository orderRepo;
     private final BookRepository bookRepo;
-    private final ArRecordRepository arRepo;
+z    private final ArRecordRepository arRepo;
+    private final StockAdjustmentRepository stockAdjustmentRepo;
 
     public SalesOrderService(SalesOrderRepository orderRepo,
                              BookRepository bookRepo,
-                             ArRecordRepository arRepo) {
+                             ArRecordRepository arRepo,
+                             StockAdjustmentRepository stockAdjustmentRepo) {
         this.orderRepo = orderRepo;
         this.bookRepo = bookRepo;
         this.arRepo = arRepo;
+        this.stockAdjustmentRepo = stockAdjustmentRepo;
     }
 
     public Page<SalesOrder> list(Pageable pageable){
@@ -85,5 +88,54 @@ public class SalesOrderService {
 
     public void delete(String code){
         orderRepo.deleteById(code);
+    }
+
+    /**
+     * 整单退款：仅允许对已完成的订单执行
+     * 1) 为每个明细写入库存调整流水，并回滚 books.stock
+     * 2) 生成一条负金额的 AR 记录用于冲销
+     * 3) 将订单状态改为 "已退款"
+     */
+    public SalesOrder refund(String code, String username) {
+        SalesOrder so = get(code);
+        if (!"完成".equals(so.getStatus())) {
+            throw new IllegalStateException("仅已完成的订单才能退款");
+        }
+        if ("已退款".equals(so.getStatus())) {
+            throw new IllegalStateException("订单已退款");
+        }
+
+        // 1. 回滚库存 + 库存调整流水
+        if (so.getItems() != null) {
+            for (SalesOrderItem item : so.getItems()) {
+                Book b = item.getBook();
+                if (b == null) continue;
+                int qty = item.getQty();
+                b.setStock(b.getStock() + qty);
+                bookRepo.save(b);
+
+                StockAdjustment sa = new StockAdjustment();
+                sa.setBook(b);
+                sa.setChangeQty(qty); // 退货视为入库
+                sa.setReason("SALES_RETURN");
+                sa.setRefCode(so.getCode());
+                sa.setCreatedAt(LocalDateTime.now());
+                sa.setCreatedBy(username);
+                sa.setNote("Sales refund " + so.getCode());
+                stockAdjustmentRepo.save(sa);
+            }
+        }
+
+        // 2. 生成一条负金额的 AR 记录
+        ArRecord refundAr = new ArRecord();
+        refundAr.setSalesOrderCode(so.getCode());
+        refundAr.setAmount(so.getAmount() == null ? BigDecimal.ZERO : so.getAmount().negate());
+        refundAr.setStatus("已退款");
+        refundAr.setCreatedAt(LocalDateTime.now());
+        arRepo.save(refundAr);
+
+        // 3. 更新订单状态
+        so.setStatus("已退款");
+        return orderRepo.save(so);
     }
 }

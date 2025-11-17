@@ -53,6 +53,7 @@
       </template>
       <el-menu-item index="/reports/daily">日清</el-menu-item>
       <el-menu-item index="/reports/monthly">月结</el-menu-item>
+      <el-menu-item index="/reports/stock-counts">盘点</el-menu-item>
       <el-menu-item index="/reports/purchase-stats">进货统计</el-menu-item>
       <el-menu-item index="/reports/sales-stats">出货统计</el-menu-item>
       <el-menu-item index="/reports/pivot">库存透视</el-menu-item>

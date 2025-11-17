@@ -32,6 +32,7 @@ out/
 *.7z
 *.tar
 *.tar.gz
+*.txt
 
 # Frontend explicit (redundant but safe)
 web/bookshop-admin/node_modules/
