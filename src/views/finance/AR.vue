@@ -2,11 +2,25 @@
   <div>
     <h2 style="margin-top:0;margin-bottom:12px;">应收 AR</h2>
 
-    <div class="card" style="padding:12px 16px;margin-bottom:12px;display:flex;gap:8px;align-items:center;">
-      <el-input v-model="filters.keyword" placeholder="订单号关键词" clearable style="width:220px;" />
-      <el-select v-model="filters.status" placeholder="状态" clearable style="width:140px;">
+    <div
+      class="card"
+      style="padding:12px 16px;margin-bottom:12px;display:flex;gap:8px;align-items:center;"
+    >
+      <el-input
+        v-model="filters.keyword"
+        placeholder="订单号关键词"
+        clearable
+        style="width:220px;"
+      />
+      <el-select
+        v-model="filters.status"
+        placeholder="状态"
+        clearable
+        style="width:140px;"
+      >
         <el-option label="未收款" value="未收款" />
         <el-option label="已收款" value="已收款" />
+        <el-option label="已退款" value="已退款" />
       </el-select>
       <el-date-picker
         v-model="dateRange"
@@ -28,12 +42,34 @@
           </template>
         </el-table-column>
         <el-table-column prop="amount" label="金额" width="120">
-          <template #default="{ row }">￥{{ Number(row.amount || 0).toFixed(2) }}</template>
+          <template #default="{ row }">
+            <span
+              :style="{
+                color: Number(row.amount || 0) < 0 ? '#dc2626' : '#111827'
+              }"
+            >
+              ￥{{ Number(row.amount || 0).toFixed(2) }}
+            </span>
+          </template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="120" />
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }">
+            <el-tag :type="statusTagType(row.status)">
+              {{ row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="160">
           <template #default="{ row }">
-            <el-button size="small" type="success" :disabled="row.status === '已收款'" @click="pay(row)">收款</el-button>
+            <el-button
+              v-if="row.status === '未收款'"
+              size="small"
+              type="success"
+              @click="pay(row)"
+            >
+              收款
+            </el-button>
+            <span v-else>-</span>
           </template>
         </el-table-column>
       </el-table>
@@ -44,7 +80,7 @@
           :total="total"
           :page-size="pager.size"
           :current-page="pager.page + 1"
-          :page-sizes="[10,20,50,100]"
+          :page-sizes="[10, 20, 50, 100]"
           @current-change="onPageChange"
           @size-change="onSizeChange"
         />
@@ -110,5 +146,12 @@ const onSizeChange = (s) => {
 const pay = async (row) => {
   await axios.post(`/finance/ar/${row.id}/pay`)
   await load()
+}
+
+const statusTagType = (s) => {
+  if (s === '未收款') return 'warning'
+  if (s === '已收款') return 'success'
+  if (s === '已退款') return 'info'
+  return ''
 }
 </script>

@@ -99,6 +99,9 @@ const collapsed = computed(() => props.collapsed)
 .menu{
   height:100%;
   border:none;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(148,163,184,0.8) transparent;
 }
 .logo{
   padding:16px 16px 8px;
@@ -110,5 +113,18 @@ const collapsed = computed(() => props.collapsed)
 }
 .logo span{
   margin-left:4px;
+}
+.menu::-webkit-scrollbar{
+  width:6px;
+}
+.menu::-webkit-scrollbar-track{
+  background:transparent;
+}
+.menu::-webkit-scrollbar-thumb{
+  background:linear-gradient(to bottom, rgba(148,163,184,0.6), rgba(148,163,184,0));
+  border-radius:999px;
+}
+.menu:hover::-webkit-scrollbar-thumb{
+  background:rgba(148,163,184,0.9);
 }
 </style>

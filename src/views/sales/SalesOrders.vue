@@ -1,7 +1,10 @@
 <template>
   <div>
     <h2 style="margin-top:0;margin-bottom:12px;">销售订单</h2>
-    <div class="card" style="padding:12px;margin-bottom:10px;display:flex;gap:8px;align-items:center;">
+    <div
+      class="card"
+      style="padding:12px;margin-bottom:10px;display:flex;gap:8px;align-items:center;"
+    >
       <el-button type="primary" @click="openForm()">新建订单（草稿）</el-button>
       <el-radio-group v-model="statusFilter" size="small">
         <el-radio-button label="全部" />
@@ -9,7 +12,11 @@
         <el-radio-button label="完成" />
         <el-radio-button label="已退款" />
       </el-radio-group>
-      <el-input v-model="kw" placeholder="按订单号搜索" style="max-width:260px;" />
+      <el-input
+        v-model="kw"
+        placeholder="按订单号搜索"
+        style="max-width:260px;"
+      />
       <el-button type="success" plain @click="exportCsv">导出 CSV</el-button>
     </div>
 
@@ -19,50 +26,63 @@
         <el-table-column prop="status" label="状态" width="100" />
         <el-table-column prop="createdAt" label="创建时间" width="180" />
         <el-table-column prop="amount" label="金额" width="120">
-          <template #default="{ row }">￥{{ Number(row.amount || 0).toFixed(2) }}</template>
+          <template #default="{ row }">
+            ￥{{ Number(row.amount || 0).toFixed(2) }}
+          </template>
         </el-table-column>
         <el-table-column label="操作" width="520">
           <template #default="{ row }">
-            <el-button size="small" @click="openForm(row)">编辑</el-button>
-            <el-button
-              size="small"
-              type="success"
-              :disabled="row.status === '完成' || row.status === '已退款'"
-              @click="finish(row)"
-            >
-              确认完成
-            </el-button>
-            <el-popconfirm
-              v-if="row.status === '草稿'"
-              title="取消该订单？"
-              @confirm="cancel(row)"
-            >
-              <template #reference>
-                <el-button size="small" type="warning">取消订单</el-button>
-              </template>
-            </el-popconfirm>
-            <el-button size="small" @click="view(row)">详情</el-button>
-            <el-button size="small" type="primary" @click="print(row)">打印小票</el-button>
-            <el-popconfirm
-              v-if="row.status === '完成'"
-              title="整单退款？将退回全部库存和应收。"
-              @confirm="refund(row)"
-            >
-              <template #reference>
-                <el-button size="small" type="danger" plain>申请退款</el-button>
-              </template>
-            </el-popconfirm>
+            <template v-if="row.status === '已退款'">
+              <el-button size="small" @click="view(row)">详情</el-button>
+            </template>
+            <template v-else>
+              <el-button size="small" @click="openForm(row)">编辑</el-button>
+              <el-button
+                size="small"
+                type="success"
+                :disabled="row.status === '完成'"
+                @click="finish(row)"
+              >
+                确认完成
+              </el-button>
+              <el-popconfirm
+                v-if="row.status === '草稿'"
+                title="取消该订单？"
+                @confirm="cancel(row)"
+              >
+                <template #reference>
+                  <el-button size="small" type="warning">取消订单</el-button>
+                </template>
+              </el-popconfirm>
+              <el-button size="small" @click="view(row)">详情</el-button>
+              <el-button size="small" type="primary" @click="print(row)">
+                打印小票
+              </el-button>
+              <el-popconfirm
+                v-if="row.status === '完成'"
+                title="整单退款？将退回全部库存和应收。"
+                @confirm="refund(row)"
+              >
+                <template #reference>
+                  <el-button size="small" type="danger" plain>
+                    申请退款
+                  </el-button>
+                </template>
+              </el-popconfirm>
+            </template>
           </template>
         </el-table-column>
       </el-table>
-      <div style="padding:10px 16px;display:flex;justify-content:flex-end;">
+      <div
+        style="padding:10px 16px;display:flex;justify-content:flex-end;"
+      >
         <el-pagination
           background
           layout="total, sizes, prev, pager, next"
           :total="total"
           :page-size="pager.size"
           :current-page="pager.page + 1"
-          :page-sizes="[10,20,50,100]"
+          :page-sizes="[10, 20, 50, 100]"
           @current-change="onPageChange"
           @size-change="onSizeChange"
         />
@@ -122,7 +142,13 @@
           </el-table-column>
           <el-table-column width="80">
             <template #default="{ $index }">
-              <el-button text type="danger" @click="form.items.splice($index, 1)">删除</el-button>
+              <el-button
+                text
+                type="danger"
+                @click="form.items.splice($index, 1)"
+              >
+                删除
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -139,7 +165,11 @@
         <div>订单号：{{ current?.code }}</div>
         <div>状态：{{ current?.status }}</div>
         <div>创建时间：{{ current?.createdAt }}</div>
-        <el-table :data="current?.items || []" size="small" style="margin-top:8px;">
+        <el-table
+          :data="current?.items || []"
+          size="small"
+          style="margin-top:8px;"
+        >
           <el-table-column prop="book.title" label="书名" />
           <el-table-column prop="qty" label="数量" width="80" />
           <el-table-column prop="price" label="单价" width="100" />
@@ -215,7 +245,7 @@ const filtered = computed(() => {
     .sort((a, b) => {
       const ta = a.createdAt ? Date.parse(a.createdAt) : 0
       const tb = b.createdAt ? Date.parse(b.createdAt) : 0
-      return tb - ta // 最新的在前
+      return tb - ta
     })
 })
 
@@ -309,7 +339,7 @@ const refund = async (row) => {
     ElMessage.success('整单退款成功，库存已回滚')
     await load()
   } catch (e) {
-    // 具体错误由 axios 拦截器处理
+    // 错误提示交给 axios 拦截器
   }
 }
 
