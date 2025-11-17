@@ -21,8 +21,8 @@ instance.interceptors.response.use(
     const status = err.response?.status
     const url = err.config?.url || ''
 
-    if (status === 401 || status === 403) {
-      // 登录接口的 401 只提示，不登出
+    if (status === 401) {
+      // 登录接口 401 只提示，不登出
       if (url.includes('/auth/login')) {
         ElMessage.error({
           message: err.response?.data?.message || '账号或密码错误',
@@ -39,6 +39,12 @@ instance.interceptors.response.use(
         })
       }
       auth.logout()
+    } else if (status === 403) {
+      // 403 只提示无权限，不自动退出登录，避免误伤报表等页面
+      ElMessage.error({
+        message: err.response?.data?.message || '没有权限执行此操作',
+        duration: 1500,
+      })
     } else {
       ElMessage.error({
         message: err.response?.data?.message || '请求失败',

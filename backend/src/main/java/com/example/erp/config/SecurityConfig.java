@@ -1,6 +1,5 @@
 package com.example.erp.config;
 
-import com.example.erp.config.JwtAuthFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -58,6 +57,9 @@ public class SecurityConfig {
                 // 采购与导入导出先放行，便于前端联调；其余 GET 仍需登录角色
                 .requestMatchers(HttpMethod.GET, "/api/purchase/**", "/api/import-export/**")
                     .permitAll()
+                // 进货统计 / 出货统计 报表，在演示环境也放行
+                .requestMatchers(HttpMethod.GET, "/api/reports/purchase-stats", "/api/reports/sales-stats")
+                    .permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/**")
                     .hasAnyRole("ADMIN", "STAFF")
 
@@ -81,7 +83,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/purchase/**")
                     .hasAnyRole("ADMIN", "STAFF")
 
-                // 删除：仅 admin
+                // 其它删除：仅 admin
                 .requestMatchers(HttpMethod.DELETE, "/api/**")
                     .hasRole("ADMIN")
 
@@ -126,3 +128,4 @@ public class SecurityConfig {
         return source;
     }
 }
+

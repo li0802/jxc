@@ -1,10 +1,12 @@
 <template>
   <div class="card stat">
     <div class="title">{{ title }}</div>
-    <div class="value">￥{{ value.toLocaleString(undefined,{minimumFractionDigits:2}) }}</div>
+    <div class="value">
+      <CountTo :to="value" :duration="800" :decimals="2" prefix="￥" />
+    </div>
     <div class="delta" :class="{up: delta>0, down: delta<0}">
-      <span v-if="delta>0">▲</span>
-      <span v-else-if="delta<0">▼</span>
+      <span v-if="delta>0">↑</span>
+      <span v-else-if="delta<0">↓</span>
       <span v-else>—</span>
       {{ Math.abs(delta).toFixed(1) }}%
       <span class="muted"> 相比上月</span>
@@ -13,6 +15,8 @@
 </template>
 
 <script setup>
+import CountTo from '@/components/CountTo.vue'
+
 defineProps({
   title: String,
   value: { type: Number, default: 0 },
@@ -41,3 +45,4 @@ defineProps({
 .down{color:#dc2626}
 .muted{color:var(--text-muted)}
 </style>
+
