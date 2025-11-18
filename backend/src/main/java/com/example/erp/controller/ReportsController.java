@@ -33,7 +33,9 @@ public class ReportsController {
         List<SalesOrder> sales = soRepo.findAll();
         List<PurchaseOrder> purchase = poRepo.findAll();
         BigDecimal out = sales.stream()
-                .filter(s -> s.getCreatedAt() != null && s.getCreatedAt().toLocalDate().equals(date))
+                .filter(s -> s.getCreatedAt() != null
+                        && s.getCreatedAt().toLocalDate().equals(date)
+                        && "完成".equals(s.getStatus()))
                 .map(SalesOrder::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal in = purchase.stream()
@@ -49,7 +51,9 @@ public class ReportsController {
         List<SalesOrder> sales = soRepo.findAll();
         List<PurchaseOrder> purchase = poRepo.findAll();
         BigDecimal out = sales.stream()
-                .filter(s -> s.getCreatedAt() != null && YearMonth.from(s.getCreatedAt()).equals(ym))
+                .filter(s -> s.getCreatedAt() != null
+                        && YearMonth.from(s.getCreatedAt()).equals(ym)
+                        && "完成".equals(s.getStatus()))
                 .map(SalesOrder::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal in = purchase.stream()
