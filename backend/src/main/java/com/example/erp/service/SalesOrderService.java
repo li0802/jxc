@@ -1,7 +1,14 @@
 package com.example.erp.service;
 
-import com.example.erp.entity.*;
-import com.example.erp.repository.*;
+import com.example.erp.entity.ArRecord;
+import com.example.erp.entity.Book;
+import com.example.erp.entity.SalesOrder;
+import com.example.erp.entity.SalesOrderItem;
+import com.example.erp.entity.StockAdjustment;
+import com.example.erp.repository.ArRecordRepository;
+import com.example.erp.repository.BookRepository;
+import com.example.erp.repository.SalesOrderRepository;
+import com.example.erp.repository.StockAdjustmentRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,7 +22,7 @@ public class SalesOrderService {
 
     private final SalesOrderRepository orderRepo;
     private final BookRepository bookRepo;
-z    private final ArRecordRepository arRepo;
+    private final ArRecordRepository arRepo;
     private final StockAdjustmentRepository stockAdjustmentRepo;
 
     public SalesOrderService(SalesOrderRepository orderRepo,
@@ -28,26 +35,29 @@ z    private final ArRecordRepository arRepo;
         this.stockAdjustmentRepo = stockAdjustmentRepo;
     }
 
-    public Page<SalesOrder> list(Pageable pageable){
+    public Page<SalesOrder> list(Pageable pageable) {
         return orderRepo.findAll(pageable);
     }
 
-    public SalesOrder get(String code){
-        return orderRepo.findById(code).orElseThrow(() -> new EntityNotFoundException("SalesOrder not found"));
+    public SalesOrder get(String code) {
+        return orderRepo.findById(code)
+                .orElseThrow(() -> new EntityNotFoundException("SalesOrder not found"));
     }
 
-    public SalesOrder createOrUpdate(SalesOrder order){
+    public SalesOrder createOrUpdate(SalesOrder order) {
         boolean existed = orderRepo.existsById(order.getCode());
         SalesOrder before = existed ? get(order.getCode()) : null;
         String oldStatus = before == null ? "草稿" : before.getStatus();
-        if(order.getCreatedAt() == null){
+
+        if (order.getCreatedAt() == null) {
             order.setCreatedAt(LocalDateTime.now());
         }
-        // 计算 amount
+
+        // 计算金额
         BigDecimal total = BigDecimal.ZERO;
-        if(order.getItems() != null){
-            for(SalesOrderItem item : order.getItems()){
-                if(item.getBook() != null && item.getBook().getSku() != null){
+        if (order.getItems() != null) {
+            for (SalesOrderItem item : order.getItems()) {
+                if (item.getBook() != null && item.getBook().getSku() != null) {
                     Book b = bookRepo.findBySku(item.getBook().getSku())
                             .orElseThrow(() -> new EntityNotFoundException("Book not found: " + item.getBook().getSku()));
                     item.setBook(b);
@@ -58,18 +68,19 @@ z    private final ArRecordRepository arRepo;
             }
         }
         order.setAmount(total);
-        if(order.getStatus() == null){
+        if (order.getStatus() == null) {
             order.setStatus("草稿");
         }
+
         SalesOrder saved = orderRepo.save(order);
 
         // 草稿 -> 完成：扣减库存 & 生成 AR
-        if(!"完成".equals(oldStatus) && "完成".equals(order.getStatus())){
+        if (!"完成".equals(oldStatus) && "完成".equals(order.getStatus())) {
             // 扣减库存
-            if(saved.getItems() != null){
-                for(SalesOrderItem item : saved.getItems()){
+            if (saved.getItems() != null) {
+                for (SalesOrderItem item : saved.getItems()) {
                     Book b = item.getBook();
-                    if(b.getStock() < item.getQty()){
+                    if (b.getStock() < item.getQty()) {
                         throw new IllegalArgumentException("库存不足: " + b.getTitle());
                     }
                     b.setStock(b.getStock() - item.getQty());
@@ -86,15 +97,16 @@ z    private final ArRecordRepository arRepo;
         return saved;
     }
 
-    public void delete(String code){
+    public void delete(String code) {
         orderRepo.deleteById(code);
     }
 
     /**
-     * 整单退款：仅允许对已完成的订单执行
-     * 1) 为每个明细写入库存调整流水，并回滚 books.stock
-     * 2) 生成一条负金额的 AR 记录用于冲销
-     * 3) 将订单状态改为 "已退款"
+     * 整单退款：
+     * 1) 仅允许对状态为“完成”的订单执行；
+     * 2) 为每个明细写入库存调整流水，并回滚 books.stock；
+     * 3) 生成一条负金额 AR 记录用于冲销；
+     * 4) 将订单状态改为“已退款”。
      */
     public SalesOrder refund(String code, String username) {
         SalesOrder so = get(code);
@@ -126,7 +138,7 @@ z    private final ArRecordRepository arRepo;
             }
         }
 
-        // 2. 生成一条负金额的 AR 记录
+        // 2. 生成一条负金额 AR 记录
         ArRecord refundAr = new ArRecord();
         refundAr.setSalesOrderCode(so.getCode());
         refundAr.setAmount(so.getAmount() == null ? BigDecimal.ZERO : so.getAmount().negate());
