@@ -65,7 +65,7 @@ const refreshPage = () => {
   width:236px;
   border-right:1px solid var(--line);
   background:var(--panel);
-  transition: width 320ms cubic-bezier(.2,.9,.25,1), box-shadow 260ms;
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s;
   /* apply glass look */
   backdrop-filter: blur(6px) saturate(110%);
   -webkit-backdrop-filter: blur(6px) saturate(110%);

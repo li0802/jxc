@@ -119,6 +119,8 @@ const collapsed = computed(() => props.collapsed)
 }
 .logo span{
   margin-left:4px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .menu::-webkit-scrollbar{
   width:6px;
@@ -136,11 +138,11 @@ const collapsed = computed(() => props.collapsed)
 
 /* small fade transition used for logo text */
 .fade-enter-active, .fade-leave-active{
-  transition: opacity 220ms ease, transform 220ms ease;
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .fade-enter-from, .fade-leave-to{
   opacity:0;
-  transform: translateX(-6px);
+  transform: translateX(-10px);
 }
 .fade-enter-to, .fade-leave-from{
   opacity:1;
@@ -150,11 +152,21 @@ const collapsed = computed(() => props.collapsed)
 /* icon slight scale when collapsing */
 :deep(.el-menu--collapse) .el-icon{
   transform: scale(0.92);
-  transition: transform 260ms cubic-bezier(.2,.9,.25,1);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* transparent background to allow global glass to show */
 :deep(.el-menu){
   background: transparent;
+  border-right: none;
+}
+
+/* Prevent text wrapping during collapse animation */
+:deep(.el-menu-item), :deep(.el-sub-menu__title) {
+  white-space: nowrap;
+  overflow: hidden;
+}
+:deep(.el-menu-item .el-icon), :deep(.el-sub-menu__title .el-icon) {
+  transition: transform 0.3s;
 }
 </style>
