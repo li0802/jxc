@@ -7,7 +7,9 @@
   >
     <div class="logo">
       📚
-      <span v-if="!collapsed">书店进销存</span>
+      <transition name="fade" mode="out-in">
+        <span v-if="!collapsed">书店进销存</span>
+      </transition>
     </div>
 
     <el-menu-item index="/dashboard">
@@ -104,12 +106,16 @@ const collapsed = computed(() => props.collapsed)
   scrollbar-color:rgba(148,163,184,0.8) transparent;
 }
 .logo{
-  padding:16px 16px 8px;
+  padding:14px 14px 10px;
   font-weight:800;
   font-size:18px;
   display:flex;
   align-items:center;
   justify-content:flex-start;
+  gap:8px;
+  /* glassish background for logo */
+  -webkit-backdrop-filter: blur(6px) saturate(110%);
+  backdrop-filter: blur(6px) saturate(110%);
 }
 .logo span{
   margin-left:4px;
@@ -126,5 +132,29 @@ const collapsed = computed(() => props.collapsed)
 }
 .menu:hover::-webkit-scrollbar-thumb{
   background:rgba(148,163,184,0.9);
+}
+
+/* small fade transition used for logo text */
+.fade-enter-active, .fade-leave-active{
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.fade-enter-from, .fade-leave-to{
+  opacity:0;
+  transform: translateX(-6px);
+}
+.fade-enter-to, .fade-leave-from{
+  opacity:1;
+  transform: translateX(0);
+}
+
+/* icon slight scale when collapsing */
+:deep(.el-menu--collapse) .el-icon{
+  transform: scale(0.92);
+  transition: transform 260ms cubic-bezier(.2,.9,.25,1);
+}
+
+/* transparent background to allow global glass to show */
+:deep(.el-menu){
+  background: transparent;
 }
 </style>

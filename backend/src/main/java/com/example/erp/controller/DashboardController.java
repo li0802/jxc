@@ -2,11 +2,14 @@ package com.example.erp.controller;
 
 import com.example.erp.entity.*;
 import com.example.erp.repository.*;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -34,42 +37,32 @@ public class DashboardController {
         this.apRepo = apRepo;
     }
 
+    private BigDecimal zeroIfNull(BigDecimal val) {
+        return val == null ? BigDecimal.ZERO : val;
+    }
+
     @GetMapping("/stats")
     public Map<String, Object> stats() {
         LocalDate today = LocalDate.now();
         LocalDate yesterday = today.minusDays(1);
         YearMonth ym = YearMonth.from(today);
 
-        // 本月采购额：根据采购订单收货日期统计
-        BigDecimal purchaseMonthly = poRepo.findAll().stream()
-                .filter(po -> po.getReceiveDate() != null && YearMonth.from(po.getReceiveDate()).equals(ym))
-                .map(PurchaseOrder::getTotalAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 本月采购额
+        BigDecimal purchaseMonthly = zeroIfNull(poRepo.sumTotalAmountByReceiveDateBetween(ym.atDay(1), ym.atEndOfMonth()));
 
-        // 本月销售额 / 今日销售额 / 昨日销售额：根据销售订单创建时间统计（仅完成的订单）
-        List<SalesOrder> sales = soRepo.findAll();
-        BigDecimal salesMonthly = sales.stream()
-                .filter(so -> so.getCreatedAt() != null
-                        && "完成".equals(so.getStatus())
-                        && YearMonth.from(so.getCreatedAt()).equals(ym))
-                .map(SalesOrder::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 本月销售额
+        BigDecimal salesMonthly = zeroIfNull(soRepo.sumAmountByStatusAndCreatedAtBetween(
+                "完成", ym.atDay(1).atStartOfDay(), ym.atEndOfMonth().atTime(LocalTime.MAX)));
 
-        BigDecimal todaySales = sales.stream()
-                .filter(so -> so.getCreatedAt() != null
-                        && "完成".equals(so.getStatus())
-                        && so.getCreatedAt().toLocalDate().equals(today))
-                .map(SalesOrder::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 今日销售额
+        BigDecimal todaySales = zeroIfNull(soRepo.sumAmountByStatusAndCreatedAtBetween(
+                "完成", today.atStartOfDay(), today.atTime(LocalTime.MAX)));
 
-        BigDecimal yesterdaySales = sales.stream()
-                .filter(so -> so.getCreatedAt() != null
-                        && "完成".equals(so.getStatus())
-                        && so.getCreatedAt().toLocalDate().equals(yesterday))
-                .map(SalesOrder::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 昨日销售额
+        BigDecimal yesterdaySales = zeroIfNull(soRepo.sumAmountByStatusAndCreatedAtBetween(
+                "完成", yesterday.atStartOfDay(), yesterday.atTime(LocalTime.MAX)));
 
-        // 销售日环比（与昨日相比），避免除以 0
+        // 销售日环比
         BigDecimal salesDayRate = BigDecimal.ZERO;
         if (yesterdaySales.compareTo(BigDecimal.ZERO) > 0) {
             salesDayRate = todaySales.subtract(yesterdaySales)
@@ -77,21 +70,12 @@ public class DashboardController {
                     .divide(yesterdaySales, 1, BigDecimal.ROUND_HALF_UP);
         }
 
-        // 库存总值：所有在售图书 price * stock
-        BigDecimal inventoryValue = bookRepo.findAll().stream()
-                .filter(Book::isEnabled)
-                .map(b -> b.getPrice().multiply(BigDecimal.valueOf(b.getStock())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 库存总值
+        BigDecimal inventoryValue = zeroIfNull(bookRepo.sumInventoryValue());
 
-        // 未收/未付合计：未收款 AR + 未付款 AP
-        BigDecimal arUnpaid = arRepo.findAll().stream()
-                .filter(ar -> "未收款".equals(ar.getStatus()))
-                .map(ArRecord::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal apUnpaid = apRepo.findAll().stream()
-                .filter(ap -> "未付款".equals(ap.getStatus()))
-                .map(ApRecord::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 未收/未付合计
+        BigDecimal arUnpaid = zeroIfNull(arRepo.sumAmountByStatus("未收款"));
+        BigDecimal apUnpaid = zeroIfNull(apRepo.sumAmountByStatus("未付款"));
         BigDecimal arap = arUnpaid.add(apUnpaid);
 
         Map<String, Object> result = new HashMap<>();
@@ -115,29 +99,18 @@ public class DashboardController {
             months.add(YearMonth.from(now).minusMonths(i));
         }
 
-        List<PurchaseOrder> purchaseOrders = poRepo.findAll();
-        List<SalesOrder> salesOrders = soRepo.findAll();
-
-        List<String> labels = months.stream()
-                .map(m -> m.getMonthValue() + "月")
-                .collect(Collectors.toList());
-
+        List<String> labels = new ArrayList<>();
         List<BigDecimal> purchaseSeries = new ArrayList<>();
         List<BigDecimal> salesSeries = new ArrayList<>();
 
         for (YearMonth m : months) {
-            BigDecimal p = purchaseOrders.stream()
-                    .filter(po -> po.getReceiveDate() != null && YearMonth.from(po.getReceiveDate()).equals(m))
-                    .map(PurchaseOrder::getTotalAmount)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            labels.add(m.getMonthValue() + "月");
+
+            BigDecimal p = zeroIfNull(poRepo.sumTotalAmountByReceiveDateBetween(m.atDay(1), m.atEndOfMonth()));
             purchaseSeries.add(p);
 
-            BigDecimal s = salesOrders.stream()
-                    .filter(so -> so.getCreatedAt() != null
-                            && "完成".equals(so.getStatus())
-                            && YearMonth.from(so.getCreatedAt()).equals(m))
-                    .map(SalesOrder::getAmount)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal s = zeroIfNull(soRepo.sumAmountByStatusAndCreatedAtBetween(
+                    "完成", m.atDay(1).atStartOfDay(), m.atEndOfMonth().atTime(LocalTime.MAX)));
             salesSeries.add(s);
         }
 
@@ -153,12 +126,14 @@ public class DashboardController {
      */
     @GetMapping("/recent-transactions")
     public List<Map<String, Object>> recentTransactions() {
-        List<SalesOrder> orders = soRepo.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
+        // 使用分页查询，只取前 30 条
+        List<SalesOrder> orders = soRepo.findAll(
+                PageRequest.of(0, 30, Sort.by(Sort.Direction.DESC, "createdAt"))
+        ).getContent();
+
         return orders.stream()
-                .filter(o -> o.getCreatedAt() != null)
-                .limit(30)
                 .map(o -> Map.<String, Object>of(
-                        "time", o.getCreatedAt(),
+                        "time", o.getCreatedAt() != null ? o.getCreatedAt() : LocalDateTime.now(),
                         "type", "销售订单",
                         "code", o.getCode(),
                         "amount", o.getAmount()

@@ -89,7 +89,7 @@
       </div>
     </div>
 
-    <el-dialog v-model="showForm" title="销售订单" width="680px">
+    <el-dialog v-model="showForm" title="销售订单" width="680px" append-to-body>
       <el-form :model="form" label-width="100px">
         <el-form-item label="订单号">
           <el-input v-model="form.code" disabled />
@@ -97,7 +97,7 @@
         <el-form-item label="明细">
           <el-button @click="addLine">添加书籍</el-button>
         </el-form-item>
-        <el-table :data="form.items" size="small" style="margin-bottom:8px;">
+        <el-table :data="form.items" size="small" stripe style="margin-bottom:8px;">
           <el-table-column prop="bookSku" label="SKU" width="180">
             <template #default="{ row }">
               <el-select
@@ -160,7 +160,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showDetail" title="订单详情">
+    <el-dialog v-model="showDetail" title="订单详情" append-to-body>
       <div>
         <div>订单号：{{ current?.code }}</div>
         <div>状态：{{ current?.status }}</div>
@@ -168,6 +168,7 @@
         <el-table
           :data="current?.items || []"
           size="small"
+          stripe
           style="margin-top:8px;"
         >
           <el-table-column prop="book.title" label="书名" />
@@ -216,11 +217,15 @@ const load = async () => {
   })
   list.value = data.content || data
   total.value = data.totalElements || list.value.length
-  const b = await axios.get('/books', { params: { page: 0, size: 200 } })
+}
+onMounted(load)
+
+const loadBooks = async () => {
+  if (books.value.length > 0) return
+  const b = await axios.get('/books', { params: { page: 0, size: 1000 } })
   const allBooks = b.data.content || b.data
   books.value = allBooks.filter((bk) => bk.enabled === true || bk.enabled === 1)
 }
-onMounted(load)
 
 const onPageChange = (p) => {
   pager.page = p - 1
@@ -255,8 +260,9 @@ const formTotal = computed(() => {
     .toFixed(2)
 })
 
-const openForm = (row) => {
+const openForm = async (row) => {
   showForm.value = true
+  await loadBooks()
   if (row) {
     Object.assign(form, {
       code: row.code,

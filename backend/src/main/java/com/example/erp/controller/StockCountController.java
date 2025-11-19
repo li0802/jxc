@@ -2,6 +2,7 @@ package com.example.erp.controller;
 
 import com.example.erp.entity.StockCount;
 import com.example.erp.entity.StockCountItem;
+import com.example.erp.repository.StockCountSummary;
 import com.example.erp.service.StockCountService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -23,7 +24,7 @@ public class StockCountController {
     public record UpdateItemRequest(Integer countedQty) {}
 
     @GetMapping
-    public List<StockCount> list(@RequestParam(value = "status", required = false) String status) {
+    public List<StockCountSummary> list(@RequestParam(value = "status", required = false) String status) {
         return service.list(status);
     }
 

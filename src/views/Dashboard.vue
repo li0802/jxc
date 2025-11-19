@@ -100,14 +100,58 @@ onMounted(async () => {
   if (trendEl) {
     const trend = echarts.init(trendEl)
     trend.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['采购', '销售'] },
-      grid: { left: 30, right: 20, top: 40, bottom: 30 },
-      xAxis: { type: 'category', data: labels },
-      yAxis: { type: 'value', splitLine: { lineStyle: { color: '#e5e7eb' } } },
+      tooltip: { 
+        trigger: 'axis',
+        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+        backdropFilter: 'blur(10px)',
+        borderColor: 'rgba(255,255,255,0.5)',
+        textStyle: { color: '#0f172a' }
+      },
+      legend: { 
+        data: ['采购', '销售'],
+        bottom: 0,
+        itemWidth: 12,
+        itemHeight: 12,
+        textStyle: { color: '#64748b' }
+      },
+      grid: { left: 20, right: 20, top: 20, bottom: 40, containLabel: true },
+      xAxis: { 
+        type: 'category', 
+        data: labels,
+        axisLine: { show: true, lineStyle: { color: 'rgba(0,0,0,0.1)' } },
+        axisTick: { show: true, alignWithLabel: true, lineStyle: { color: 'rgba(0,0,0,0.1)' } },
+        axisLabel: { color: '#94a3b8' }
+      },
+      yAxis: { 
+        type: 'value', 
+        splitLine: { lineStyle: { type: 'dashed', color: 'rgba(0,0,0,0.1)' } },
+        axisLabel: { color: '#94a3b8' }
+      },
       series: [
-        { name: '采购', type: 'line', data: purchase, smooth: true },
-        { name: '销售', type: 'line', data: sales, smooth: true }
+        { 
+          name: '采购', 
+          type: 'line', 
+          data: purchase, 
+          smooth: true,
+          showSymbol: false,
+          itemStyle: { color: '#8b5cf6' },
+          lineStyle: { width: 3, shadowColor: 'rgba(139,92,246,0.3)', shadowBlur: 10 }
+        },
+        { 
+          name: '销售', 
+          type: 'line', 
+          data: sales, 
+          smooth: true,
+          showSymbol: false,
+          itemStyle: { color: '#6366f1' },
+          lineStyle: { width: 3, shadowColor: 'rgba(99,102,241,0.3)', shadowBlur: 10 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(99,102,241,0.2)' },
+              { offset: 1, color: 'rgba(99,102,241,0)' }
+            ])
+          }
+        }
       ]
     })
   }
@@ -116,19 +160,41 @@ onMounted(async () => {
   if (shipmentEl) {
     const shipment = echarts.init(shipmentEl)
     shipment.setOption({
-      tooltip: { trigger: 'axis' },
-      grid: { left: 30, right: 20, top: 40, bottom: 30 },
-      xAxis: { type: 'category', data: labels },
-      yAxis: { type: 'value', splitLine: { lineStyle: { color: '#e5e7eb' } } },
+      tooltip: { 
+        trigger: 'axis',
+        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+        backdropFilter: 'blur(10px)',
+        borderColor: 'rgba(255,255,255,0.5)',
+        textStyle: { color: '#0f172a' }
+      },
+      grid: { left: 20, right: 20, top: 20, bottom: 20, containLabel: true },
+      xAxis: { 
+        type: 'category', 
+        data: labels,
+        axisLine: { show: true, lineStyle: { color: 'rgba(0,0,0,0.1)' } },
+        axisTick: { show: true, alignWithLabel: true, lineStyle: { color: 'rgba(0,0,0,0.1)' } },
+        axisLabel: { color: '#94a3b8' }
+      },
+      yAxis: { 
+        type: 'value', 
+        splitLine: { lineStyle: { type: 'dashed', color: 'rgba(0,0,0,0.1)' } },
+        axisLabel: { color: '#94a3b8' }
+      },
       series: [
         {
           name: '出货金额',
           type: 'line',
           data: sales,
           smooth: true,
-          areaStyle: { color: 'rgba(59,130,246,0.16)' },
-          lineStyle: { width: 3, color: '#3b82f6' },
-          showSymbol: false
+          showSymbol: false,
+          itemStyle: { color: '#06b6d4' }, /* Cyan */
+          lineStyle: { width: 3, color: '#06b6d4', shadowColor: 'rgba(6,182,212,0.3)', shadowBlur: 10 },
+          areaStyle: { 
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(6,182,212,0.2)' },
+              { offset: 1, color: 'rgba(6,182,212,0)' }
+            ]) 
+          }
         }
       ]
     })

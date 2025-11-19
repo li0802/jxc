@@ -243,8 +243,8 @@ const logout = () => {
 .search-hotkey{
   padding:2px 6px;
   border-radius:6px;
-  background:#f3f4f6;
-  color:#9ca3af;
+  background:var(--primary-weak);
+  color:var(--primary);
   font-size:12px;
 }
 .search-dialog :deep(.el-dialog__body){
@@ -253,6 +253,10 @@ const logout = () => {
 .search-dialog-body{
   padding:16px 16px 12px;
 }
+.icon-btn{ /* subtle hover glow for icon buttons */
+  transition: box-shadow 180ms, transform 180ms;
+}
+.icon-btn:hover{ box-shadow: 0 6px 18px rgba(79,70,229,0.08); transform: translateY(-2px);} 
 .search-result-list{
   margin-top:12px;
   max-height:260px;

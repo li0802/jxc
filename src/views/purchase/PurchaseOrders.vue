@@ -52,7 +52,7 @@
       <el-table
         :data="list"
         v-loading="loading"
-        border
+        stripe
         style="width: 100%;"
       >
         <el-table-column prop="code" label="编号" width="180" />
@@ -146,6 +146,7 @@
       v-model="dialogVisible"
       :title="form.id ? '编辑采购订单' : '新增采购订单'"
       width="900px"
+      append-to-body
     >
       <el-form
         :model="form"
@@ -185,7 +186,7 @@
         <!-- 明细行 -->
         <el-form-item label="明细" required>
           <div style="width:100%;">
-            <el-table :data="form.items" size="small" border>
+            <el-table :data="form.items" size="small" stripe>
               <el-table-column label="书名">
                 <template #default="{ row }">
                   <template v-if="catalog.length > 0">
@@ -275,7 +276,7 @@
     </el-dialog>
 
     <!-- 详情对话框 -->
-    <el-dialog v-model="detailVisible" title="订单详情" width="760px">
+    <el-dialog v-model="detailVisible" title="订单详情" width="760px" append-to-body>
       <div v-if="detail">
         <div style="margin-bottom:8px;line-height:26px;">
           <div>编号：{{ detail.code }}</div>
@@ -283,7 +284,7 @@
           <div>收货日期：{{ detail.receiveDate }}</div>
           <div>状态：{{ detail.status }}</div>
         </div>
-        <el-table :data="detail.items || []" size="small" border>
+        <el-table :data="detail.items || []" size="small" stripe>
           <el-table-column label="书名" min-width="220">
             <template #default="{ row }">{{ row.book?.title || '-' }}</template>
           </el-table-column>

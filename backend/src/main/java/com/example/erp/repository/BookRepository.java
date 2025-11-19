@@ -6,6 +6,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.Query;
+import java.math.BigDecimal;
+
 public interface BookRepository extends JpaRepository<Book, Long> {
 
     boolean existsByIsbn(String isbn);
@@ -15,4 +18,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
     Page<Book> findByTitleContainingIgnoreCaseOrIsbnContainingOrSkuContaining(
             String title, String isbn, String sku, Pageable pageable
     );
+
+    @Query("SELECT SUM(b.price * b.stock) FROM Book b WHERE b.enabled = true")
+    BigDecimal sumInventoryValue();
 }

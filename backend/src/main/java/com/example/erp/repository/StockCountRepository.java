@@ -7,9 +7,9 @@ import java.util.List;
 
 public interface StockCountRepository extends JpaRepository<StockCount, String> {
 
-    List<StockCount> findAllByOrderByCreatedAtDesc();
+    List<StockCountSummary> findAllProjectedByOrderByCreatedAtDesc();
 
-    List<StockCount> findByStatusOrderByCreatedAtDesc(String status);
+    List<StockCountSummary> findProjectedByStatusOrderByCreatedAtDesc(String status);
 
     StockCount findTopByCodeStartingWithOrderByCodeDesc(String prefix);
 }

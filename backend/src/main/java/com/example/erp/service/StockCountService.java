@@ -4,10 +4,7 @@ import com.example.erp.entity.Book;
 import com.example.erp.entity.StockAdjustment;
 import com.example.erp.entity.StockCount;
 import com.example.erp.entity.StockCountItem;
-import com.example.erp.repository.BookRepository;
-import com.example.erp.repository.StockAdjustmentRepository;
-import com.example.erp.repository.StockCountItemRepository;
-import com.example.erp.repository.StockCountRepository;
+import com.example.erp.repository.*;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 
@@ -36,11 +33,11 @@ public class StockCountService {
         this.bookRepo = bookRepo;
     }
 
-    public List<StockCount> list(String status) {
+    public List<StockCountSummary> list(String status) {
         if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) {
-            return stockCountRepo.findAllByOrderByCreatedAtDesc();
+            return stockCountRepo.findAllProjectedByOrderByCreatedAtDesc();
         }
-        return stockCountRepo.findByStatusOrderByCreatedAtDesc(status);
+        return stockCountRepo.findProjectedByStatusOrderByCreatedAtDesc(status);
     }
 
     public StockCount get(String code) {

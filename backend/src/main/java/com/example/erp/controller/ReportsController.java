@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -28,38 +30,29 @@ public class ReportsController {
         this.soRepo = soRepo;
     }
 
+    private BigDecimal zeroIfNull(BigDecimal val) {
+        return val == null ? BigDecimal.ZERO : val;
+    }
+
     @GetMapping("/daily")
     public Map<String, Object> daily(@RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date){
-        List<SalesOrder> sales = soRepo.findAll();
-        List<PurchaseOrder> purchase = poRepo.findAll();
-        BigDecimal out = sales.stream()
-                .filter(s -> s.getCreatedAt() != null
-                        && s.getCreatedAt().toLocalDate().equals(date)
-                        && "完成".equals(s.getStatus()))
-                .map(SalesOrder::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal in = purchase.stream()
-                .filter(p -> date.equals(p.getReceiveDate()))
-                .map(PurchaseOrder::getTotalAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal out = zeroIfNull(soRepo.sumAmountByStatusAndCreatedAtBetween(
+                "完成", date.atStartOfDay(), date.atTime(LocalTime.MAX)));
+        
+        BigDecimal in = zeroIfNull(poRepo.sumTotalAmountByReceiveDateBetween(date, date));
+        
         return Map.of("date", date, "inbound", in, "outbound", out);
     }
 
     @GetMapping("/monthly")
     public Map<String, Object> monthly(@RequestParam("month") String month){
         YearMonth ym = YearMonth.parse(month);
-        List<SalesOrder> sales = soRepo.findAll();
-        List<PurchaseOrder> purchase = poRepo.findAll();
-        BigDecimal out = sales.stream()
-                .filter(s -> s.getCreatedAt() != null
-                        && YearMonth.from(s.getCreatedAt()).equals(ym)
-                        && "完成".equals(s.getStatus()))
-                .map(SalesOrder::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal in = purchase.stream()
-                .filter(p -> p.getReceiveDate() != null && YearMonth.from(p.getReceiveDate()).equals(ym))
-                .map(PurchaseOrder::getTotalAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        
+        BigDecimal out = zeroIfNull(soRepo.sumAmountByStatusAndCreatedAtBetween(
+                "完成", ym.atDay(1).atStartOfDay(), ym.atEndOfMonth().atTime(LocalTime.MAX)));
+        
+        BigDecimal in = zeroIfNull(poRepo.sumTotalAmountByReceiveDateBetween(ym.atDay(1), ym.atEndOfMonth()));
+        
         return Map.of("month", ym.toString(), "inbound", in, "outbound", out, "profit", out.subtract(in));
     }
 
@@ -72,13 +65,13 @@ public class ReportsController {
             @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(value = "granularity", defaultValue = "day") String granularity
     ){
-        List<PurchaseOrder> all = poRepo.findAll();
+        List<PurchaseOrder> list = poRepo.findByReceiveDateBetween(from, to);
         Map<String, StatAgg> agg = new LinkedHashMap<>();
 
-        for (PurchaseOrder po : all) {
+        for (PurchaseOrder po : list) {
             if (po.getReceiveDate() == null) continue;
             LocalDate d = po.getReceiveDate();
-            if (d.isBefore(from) || d.isAfter(to)) continue;
+            // Date range is already filtered by DB, but double check if needed (not needed)
 
             String key = "month".equalsIgnoreCase(granularity)
                     ? YearMonth.from(d).toString()
@@ -113,14 +106,14 @@ public class ReportsController {
             @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(value = "granularity", defaultValue = "day") String granularity
     ){
-        List<SalesOrder> all = soRepo.findAll();
+        List<SalesOrder> list = soRepo.findByStatusAndCreatedAtBetween(
+                "完成", from.atStartOfDay(), to.atTime(LocalTime.MAX));
+        
         Map<String, StatAgg> agg = new LinkedHashMap<>();
 
-        for (SalesOrder so : all) {
+        for (SalesOrder so : list) {
             if (so.getCreatedAt() == null) continue;
-            if (!"完成".equals(so.getStatus())) continue;
             LocalDate d = so.getCreatedAt().toLocalDate();
-            if (d.isBefore(from) || d.isAfter(to)) continue;
 
             String key = "month".equalsIgnoreCase(granularity)
                     ? YearMonth.from(d).toString()

@@ -26,20 +26,33 @@ defineProps({
 
 <style scoped>
 .stat{
-  padding:16px;
+  padding:24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .title{
   color:var(--text-muted);
-  font-weight:600;
-  margin-bottom:6px;
+  font-size: 14px;
+  font-weight:500;
+  margin-bottom:8px;
+  letter-spacing: 0.02em;
 }
 .value{
-  font-size:26px;
-  font-weight:800;
+  font-size:32px;
+  font-weight:700;
+  background: linear-gradient(135deg, var(--text) 0%, var(--primary) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: -0.02em;
 }
 .delta{
-  margin-top:6px;
-  font-size:12px;
+  margin-top:8px;
+  font-size:13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .up{color:#16a34a}
 .down{color:#dc2626}

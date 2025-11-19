@@ -8,7 +8,7 @@
         <div>状态：{{ order.status }}</div>
         <div>时间：{{ order.createdAt }}</div>
       </div>
-      <el-table :data="order.items || []" size="small" border>
+      <el-table :data="order.items || []" size="small" stripe>
         <el-table-column prop="book.title" label="书名" />
         <el-table-column prop="qty" label="数量" width="80" />
         <el-table-column prop="price" label="单价" width="100">
