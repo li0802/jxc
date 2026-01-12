@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/store/auth'
 
 const instance = axios.create({
-  baseURL: 'http://localhost:8080/api'
+  baseURL: import.meta.env.VITE_API_BASE || '/api'
 })
 
 instance.interceptors.request.use(config => {
@@ -57,4 +57,3 @@ instance.interceptors.response.use(
 )
 
 export default instance
-

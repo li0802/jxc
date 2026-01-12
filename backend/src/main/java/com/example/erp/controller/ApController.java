@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import javax.persistence.criteria.Predicate;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -35,7 +36,7 @@ public class ApController {
             Pageable pageable) {
 
         Specification<ApRecord> spec = (root, cq, cb) -> {
-            List<jakarta.persistence.criteria.Predicate> ps = new ArrayList<>();
+            List<Predicate> ps = new ArrayList<>();
             if (keyword != null && !keyword.isBlank()) {
                 ps.add(cb.like(root.get("purchaseOrderCode"), "%" + keyword + "%"));
             }
@@ -48,7 +49,7 @@ public class ApController {
             if (to != null) {
                 ps.add(cb.lessThanOrEqualTo(root.get("createdAt"), to.atTime(23, 59, 59)));
             }
-            return cb.and(ps.toArray(new jakarta.persistence.criteria.Predicate[0]));
+            return cb.and(ps.toArray(new Predicate[0]));
         };
 
         // 默认按日期倒序

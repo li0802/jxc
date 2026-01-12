@@ -9,7 +9,7 @@ import com.example.erp.repository.ArRecordRepository;
 import com.example.erp.repository.BookRepository;
 import com.example.erp.repository.SalesOrderRepository;
 import com.example.erp.repository.StockAdjustmentRepository;
-import jakarta.persistence.EntityNotFoundException;
+import javax.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;

@@ -62,6 +62,15 @@
       <el-menu-item index="/analytics">数据分析</el-menu-item>
     </el-sub-menu>
 
+    <el-sub-menu index="monitor">
+      <template #title>
+        <el-icon><Monitor /></el-icon>
+        <span>系统监控</span>
+      </template>
+      <el-menu-item index="/monitor/data">数据监控</el-menu-item>
+      <el-menu-item index="/monitor/api">系统接口</el-menu-item>
+    </el-sub-menu>
+
     <el-menu-item index="/books">
       <el-icon><Notebook /></el-icon>
       <span>图书主数据</span>
@@ -82,7 +91,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useAuthStore } from '@/store/auth'
-import { Grid, ShoppingCart, Tickets, Box, Coin, PieChart, Notebook, User } from '@element-plus/icons-vue'
+import { Grid, ShoppingCart, Tickets, Box, Coin, PieChart, Notebook, User, Monitor } from '@element-plus/icons-vue'
 
 const props = defineProps({
   collapsed: {

@@ -5,7 +5,7 @@ import com.example.erp.entity.StockAdjustment;
 import com.example.erp.entity.StockCount;
 import com.example.erp.entity.StockCountItem;
 import com.example.erp.repository.*;
-import jakarta.persistence.EntityNotFoundException;
+import javax.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -154,4 +154,3 @@ public class StockCountService {
         return prefix + String.format("%03d", seq);
     }
 }
-

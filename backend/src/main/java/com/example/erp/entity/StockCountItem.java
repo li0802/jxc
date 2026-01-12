@@ -1,7 +1,7 @@
 package com.example.erp.entity;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
-import jakarta.persistence.*;
+import javax.persistence.*;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -42,4 +42,3 @@ public class StockCountItem {
     @Column(length = 255)
     private String note;
 }
-

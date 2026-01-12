@@ -29,7 +29,9 @@ const routes = [
       { path: 'books', component: () => import('@/views/Books.vue'), meta:{requiresAuth:true} },
       { path: 'users', component: () => import('@/views/Users.vue'), meta:{requiresAuth:true, role:'admin'} },
       { path: 'change-password', component: () => import('@/views/ChangePassword.vue'), meta:{requiresAuth:true} },
-      { path: 'analytics', component: () => import('@/views/Analytics.vue'), meta:{requiresAuth:true} }
+      { path: 'analytics', component: () => import('@/views/Analytics.vue'), meta:{requiresAuth:true} },
+      { path: 'monitor/data', component: () => import('@/views/monitor/DataMonitor.vue'), meta:{requiresAuth:true} },
+      { path: 'monitor/api', component: () => import('@/views/monitor/ApiDocs.vue'), meta:{requiresAuth:true} }
     ]
   }
 ]

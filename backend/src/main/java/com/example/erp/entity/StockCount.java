@@ -1,6 +1,6 @@
 package com.example.erp.entity;
 
-import jakarta.persistence.*;
+import javax.persistence.*;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -40,4 +40,3 @@ public class StockCount {
     @OneToMany(mappedBy = "stockCount", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<StockCountItem> items;
 }
-

@@ -126,6 +126,8 @@ const items = computed(() => [
   { label: '数据分析', path: '/analytics' },
   { label: '图书主数据', path: '/books' },
   { label: '用户管理', path: '/users' },
+  { label: '系统监控 / 数据监控', path: '/monitor/data' },
+  { label: '系统监控 / 系统接口', path: '/monitor/api' },
 ])
 
 const filteredItems = computed(() => {

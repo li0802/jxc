@@ -1,6 +1,6 @@
 package com.example.erp.entity;
 
-import jakarta.persistence.*;
+import javax.persistence.*;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -36,4 +36,3 @@ public class StockAdjustment {
     @Column(length = 255)
     private String note;
 }
-

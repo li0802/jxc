@@ -2,7 +2,7 @@ package com.example.erp.service;
 
 import com.example.erp.entity.Book;
 import com.example.erp.repository.BookRepository;
-import jakarta.persistence.EntityNotFoundException;
+import javax.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;

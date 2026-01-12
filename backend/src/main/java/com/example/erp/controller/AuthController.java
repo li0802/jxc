@@ -3,7 +3,7 @@ package com.example.erp.controller;
 import com.example.erp.config.JwtUtil;
 import com.example.erp.entity.User;
 import com.example.erp.repository.UserRepository;
-import jakarta.validation.constraints.NotBlank;
+import javax.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.Authentication;
